@@ -1,0 +1,329 @@
+"""Network side: download what the report needs into the local data folder. GET only, except the two
+explicit, user-approved writes at the bottom of this file."""
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import io
+import json
+import os
+import time
+import urllib.parse
+import urllib.request
+from typing import Callable, Dict, List, Optional
+
+from . import analysis
+from .client import APIError, Client, download
+
+# Apple report name -> local folder
+WANTED_REPORTS = {
+    "App Downloads Standard": "downloads",
+    "App Store Installation and Deletion Standard": "installs",
+    "App Sessions Standard": "sessions",
+    "App Crashes": "crashes",
+}
+
+Log = Callable[[str], None]
+
+
+# ---------------------------------------------------------------- files
+
+def ensure_dir(path: str) -> str:
+    """Create the folder and any missing parent as owner-only (0700): the data is private business data."""
+    missing, current = [], os.path.abspath(path)
+    while not os.path.isdir(current):
+        missing.append(current)
+        parent = os.path.dirname(current)
+        if parent == current:
+            break
+        current = parent
+    for folder in reversed(missing):
+        try:
+            os.mkdir(folder, 0o700)
+        except FileExistsError:
+            pass
+    return path
+
+
+def write_atomic(path: str, data: bytes) -> None:
+    ensure_dir(os.path.dirname(path))
+    tmp = path + ".part"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
+def write_json(path: str, value) -> None:
+    write_atomic(path, (json.dumps(value, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+
+
+def read_json(path: str, default=None):
+    if not os.path.exists(path):
+        return default
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+# ---------------------------------------------------------------- Sales reports
+
+def sales_query(vendor: str, date: dt.date) -> str:
+    return "/v1/salesReports?" + urllib.parse.urlencode({
+        "filter[frequency]": "DAILY", "filter[reportType]": "SALES", "filter[reportSubType]": "SUMMARY",
+        "filter[vendorNumber]": vendor, "filter[reportDate]": date.isoformat()})
+
+
+def fetch_sales(cfg, client: Client, log: Log = print, now: Optional[dt.datetime] = None) -> dict:
+    """Daily SALES/SUMMARY reports (Pacific days, all apps of the account) -> <data>/_sales/<vendor>/<day>.tsv.
+    A day without any sale for the whole account is stored as <day>.none so it is not asked again."""
+    if not cfg.vendor_number:
+        log("sales: no vendor_number configured -> skipped")
+        return {"status": "skipped"}
+    folder = ensure_dir(cfg.sales_dir())
+    last = analysis.pacific_yesterday(now)
+    first = last - dt.timedelta(days=cfg.sales_days - 1)
+    stats = {"status": "ok", "fetched": 0, "empty": 0, "not_yet": [], "missing": [], "last": last.isoformat()}
+    for date in analysis.days_between(first, last):
+        stem = os.path.join(folder, date.isoformat())
+        if os.path.exists(stem + ".tsv") or os.path.exists(stem + ".none"):
+            continue
+        try:
+            body = client.get(sales_query(cfg.vendor_number, date), accept="application/a-gzip", raw=True)
+            write_atomic(stem + ".tsv", body)
+            stats["fetched"] += 1
+        except APIError as error:
+            text = error.detail.lower()
+            if error.code in (401, 403):
+                log(f"sales: HTTP {error.code}: this key cannot read Sales reports (needs the Admin, Finance or "
+                    "Sales role; an App Manager key gets 403) -> skipped")
+                return {"status": "forbidden"}
+            if error.code == 404 and "no sales" in text:
+                write_atomic(stem + ".none", b"")
+                stats["empty"] += 1
+            elif error.code == 404 and date >= last - dt.timedelta(days=1):
+                stats["not_yet"].append(date.isoformat())
+            elif error.code in (400, 404):
+                stats["missing"].append(date.isoformat())
+                if len(stats["missing"]) == 1:
+                    log(f"sales: {date}: {error}")
+            else:
+                raise
+    log(f"sales: {stats['fetched']} new day(s), {stats['empty']} day(s) without any sale, data up to {last} "
+        f"(Pacific)" + (f"; not published yet: {', '.join(stats['not_yet'])}" if stats["not_yet"] else "")
+        + (f"; unavailable: {len(stats['missing'])} day(s)" if stats["missing"] else ""))
+    return stats
+
+
+# ---------------------------------------------------------------- Analytics Reports
+
+def list_requests(client: Client, app_id: str) -> List[dict]:
+    return [{"id": r["id"], "accessType": r["attributes"].get("accessType"),
+             "stoppedDueToInactivity": r["attributes"].get("stoppedDueToInactivity")}
+            for r in client.paginate(f"/v1/apps/{app_id}/analyticsReportRequests?limit=200")]
+
+
+def pick_ongoing(requests: List[dict], preferred: Optional[str] = None) -> Optional[dict]:
+    """An active ONGOING request (Apple stops a request nobody reads for a long time)."""
+    usable = [r for r in requests if r.get("accessType") == "ONGOING" and not r.get("stoppedDueToInactivity")]
+    for r in usable:
+        if preferred and r["id"] == preferred:
+            return r
+    return usable[0] if usable else None
+
+
+def wanted_reports(client: Client, request_id: str) -> Dict[str, str]:
+    """{local folder: report id} for the reports this tool reads."""
+    out = {}
+    for report in client.paginate(f"/v1/analyticsReportRequests/{request_id}/reports?limit=200"):
+        name = report["attributes"].get("name")
+        if name in WANTED_REPORTS:
+            out[WANTED_REPORTS[name]] = report["id"]
+    return out
+
+
+def instances(client: Client, report_id: str) -> List[dict]:
+    return list(client.paginate(f"/v1/analyticsReports/{report_id}/instances?filter[granularity]=DAILY&limit=200"))
+
+
+def merge_segments(parts: List[str]) -> bytes:
+    """One report instance can be split into several segments: keep one header, concatenate the rows."""
+    header, rows = None, []
+    for part in parts:
+        reader = list(csv.reader(io.StringIO(part.lstrip("﻿")), delimiter="\t"))
+        if not reader:
+            continue
+        if header is None:
+            header = reader[0]
+        rows += [r for r in reader[1:] if r and r != header]
+    out = io.StringIO()
+    writer = csv.writer(out, delimiter="\t", lineterminator="\n")
+    if header:
+        writer.writerow(header)
+    writer.writerows(rows)
+    return out.getvalue().encode("utf-8")
+
+
+def find_request(cfg, client: Client, app) -> Optional[dict]:
+    state = read_json(os.path.join(cfg.app_dir(app.app_id), "state.json"), {}) or {}
+    request = pick_ongoing(list_requests(client, app.app_id), app.analytics_request_id or state.get("analytics_request_id"))
+    if request:
+        state["analytics_request_id"] = request["id"]
+        write_json(os.path.join(ensure_dir(cfg.app_dir(app.app_id)), "state.json"), state)
+    return request
+
+
+def fetch_analytics(cfg, client: Client, app, log: Log = print) -> dict:
+    try:
+        request = find_request(cfg, client, app)
+    except APIError as error:
+        if error.code in (401, 403):
+            log(f"analytics: HTTP {error.code}: this key cannot read Analytics Reports (needs the Admin role "
+                "to create the request; Admin/Sales/Finance to read) -> skipped")
+            return {"status": "forbidden"}
+        raise
+    if not request:
+        log(f"analytics: no active ONGOING Analytics Report request for {app.label}. Creating one is a write in "
+            f"App Store Connect: ask the user first, then run `create-request --app {app.app_id} --yes`. "
+            "Apple produces the first files 1-2 days later.")
+        return {"status": "no-request"}
+    base = ensure_dir(os.path.join(cfg.app_dir(app.app_id), "analytics"))
+    new, failed = 0, []
+    reports = wanted_reports(client, request["id"])
+    for folder, report_id in sorted(reports.items()):
+        ensure_dir(os.path.join(base, folder))
+        for instance in instances(client, report_id):
+            processing = instance["attributes"].get("processingDate")
+            if not processing:
+                continue
+            path = os.path.join(base, folder, processing + ".tsv")
+            if os.path.exists(path):
+                continue
+            try:
+                segments = list(client.paginate(f"/v1/analyticsReportInstances/{instance['id']}/segments?limit=200"))
+                parts = [download(s["attributes"]["url"], s["attributes"].get("checksum")).decode("utf-8-sig")
+                         for s in segments]
+                write_atomic(path, merge_segments(parts))
+                new += 1
+            except (APIError, OSError) as error:
+                failed.append(f"{folder}/{processing}: {error}")
+    counts = {folder: len(os.listdir(os.path.join(base, folder))) for folder in sorted(reports)}
+    log(f"analytics: {new} new file(s); files per report: "
+        + ", ".join(f"{k} {v}" for k, v in counts.items())
+        + (f"; failed: {'; '.join(failed[:3])}" if failed else ""))
+    missing = sorted(set(WANTED_REPORTS.values()) - set(reports))
+    if missing:
+        log(f"analytics: not offered yet by Apple for this request: {', '.join(missing)}")
+    return {"status": "ok", "new": new, "failed": failed, "counts": counts}
+
+
+# ---------------------------------------------------------------- public iTunes Search API (no account)
+
+def itunes(path: str, params: dict, timeout: int = 60):
+    url = "https://itunes.apple.com/" + path + "?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"User-Agent": "app-store-audit/0.1"})
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        return json.loads(response.read())
+
+
+def rank_of(app_id: str, results: List[dict]) -> Optional[int]:
+    ids = [str(r.get("trackId")) for r in results]
+    return ids.index(str(app_id)) + 1 if str(app_id) in ids else None
+
+
+def fetch_ranks(cfg, app, log: Log = print, today: Optional[str] = None, sleep=time.sleep, get=itunes) -> dict:
+    """Keyword positions (top 200 of the public search, per storefront) and rating counts per storefront."""
+    from .config import DEFAULT_RATING_STOREFRONTS
+    today = today or dt.date.today().isoformat()
+    out = {"date": today, "keywords": {}, "ratings": {}}
+    for country, terms in app.keywords.items():
+        for term in terms:
+            key = f"{country}:{term}"
+            try:
+                found = get("search", {"term": term, "country": country, "entity": "software", "limit": 200})
+                out["keywords"][key] = rank_of(app.app_id, found.get("results") or [])
+            except Exception as error:   # network, quota: note it and go on
+                out["keywords"][key] = f"error: {type(error).__name__}"
+            sleep(cfg.itunes_delay)
+    storefronts = app.rating_storefronts or sorted(set(app.keywords) | set(DEFAULT_RATING_STOREFRONTS))
+    for country in storefronts:
+        try:
+            result = (get("lookup", {"id": app.app_id, "country": country}).get("results") or [{}])[0]
+            if result.get("userRatingCount"):
+                out["ratings"][country] = [result["userRatingCount"], round(result.get("averageUserRating") or 0, 2)]
+        except Exception:
+            pass
+        sleep(cfg.itunes_delay)
+    write_json(os.path.join(ensure_dir(os.path.join(cfg.app_dir(app.app_id), "ranks")), today + ".json"), out)
+    ranked = sum(1 for v in out["keywords"].values() if isinstance(v, int))
+    log(f"ranks: in the top 200 for {ranked}/{len(out['keywords'])} tracked keyword(s); "
+        f"ratings found in {len(out['ratings'])} storefront(s)")
+    return out
+
+
+# ---------------------------------------------------------------- reviews, versions, app info
+
+def fetch_reviews(cfg, client: Client, app, log: Log = print, max_pages: int = 5) -> List[dict]:
+    url = (f"/v1/apps/{app.app_id}/customerReviews?sort=-createdDate&limit=200&include=response"
+           "&fields[customerReviews]=rating,title,body,createdDate,territory,response")
+    reviews, pages = [], 0
+    while url and pages < max_pages:
+        page = client.get(url)
+        for item in page.get("data") or []:
+            attrs = item.get("attributes") or {}
+            response = ((item.get("relationships") or {}).get("response") or {}).get("data")
+            reviews.append({"id": item["id"], "date": (attrs.get("createdDate") or "")[:10],
+                            "territory": attrs.get("territory"), "rating": attrs.get("rating"),
+                            "title": attrs.get("title"), "body": attrs.get("body"), "answered": bool(response)})
+        url = (page.get("links") or {}).get("next")
+        pages += 1
+    write_json(os.path.join(ensure_dir(cfg.app_dir(app.app_id)), "reviews.json"), reviews)
+    log(f"reviews: {len(reviews)} written review(s), {sum(not r['answered'] for r in reviews)} without a reply")
+    return reviews
+
+
+def fetch_versions(cfg, client: Client, app, log: Log = print) -> List[dict]:
+    page = client.get(f"/v1/apps/{app.app_id}/appStoreVersions?limit=10")
+    versions = []
+    for v in page.get("data") or []:
+        a = v.get("attributes") or {}
+        versions.append({"version": a.get("versionString"), "platform": a.get("platform"),
+                         "state": a.get("appVersionState") or a.get("appStoreState"),
+                         "created": (a.get("createdDate") or "")[:10]})
+    versions.sort(key=lambda v: v["created"] or "", reverse=True)
+    write_json(os.path.join(ensure_dir(cfg.app_dir(app.app_id)), "versions.json"), versions)
+    if versions:
+        log(f"versions: latest {versions[0]['version']} ({versions[0]['state']})")
+    return versions
+
+
+def fetch_app_info(cfg, client: Client, app) -> dict:
+    data = client.get(f"/v1/apps/{app.app_id}?fields[apps]=name,bundleId,sku").get("data") or {}
+    info = {"name": (data.get("attributes") or {}).get("name"), "bundleId": (data.get("attributes") or {}).get("bundleId")}
+    write_json(os.path.join(ensure_dir(cfg.app_dir(app.app_id)), "app.json"), info)
+    return info
+
+
+# ---------------------------------------------------------------- the only two writes (explicit approval required)
+
+def create_request_body(app_id: str) -> dict:
+    return {"data": {"type": "analyticsReportRequests", "attributes": {"accessType": "ONGOING"},
+                     "relationships": {"app": {"data": {"type": "apps", "id": str(app_id)}}}}}
+
+
+def create_request(client: Client, app_id: str) -> str:
+    """POST an ONGOING analyticsReportRequest. Only called by `create-request --yes`."""
+    result = client.request("/v1/analyticsReportRequests", method="POST", body=create_request_body(app_id),
+                            allow_write=True)
+    return result["data"]["id"]
+
+
+def reply_body(review_id: str, text: str) -> dict:
+    return {"data": {"type": "customerReviewResponses", "attributes": {"responseBody": text},
+                     "relationships": {"review": {"data": {"type": "customerReviews", "id": str(review_id)}}}}}
+
+
+def post_reply(client: Client, review_id: str, text: str) -> str:
+    """POST a public reply to a customer review. Only called by `reply --yes` after the user approved the exact text."""
+    result = client.request("/v1/customerReviewResponses", method="POST", body=reply_body(review_id, text),
+                            allow_write=True)
+    return result["data"]["id"]

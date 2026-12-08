@@ -1,0 +1,7 @@
+Provider	Provider Country	SKU	Developer	Title	Version	Product Type Identifier	Units	Developer Proceeds	Begin Date	End Date	Customer Currency	Country Code	Currency of Proceeds	Apple Identifier	Customer Price	Promo Code	Parent Identifier	Subscription	Period	Category	CMB	Device	Supported Platforms	Proceeds Reason	Preserved Pricing	Client	Order Type
+APPLE	US	demo.app	Example Dev	Demo App	1.0	1	5	0	01/05/2026	01/05/2026	USD	US	USD	1234567890	0					Utilities		iPhone	iOS				
+APPLE	US	demo.app	Example Dev	Demo App	1.0	1F	2	0	01/05/2026	01/05/2026	USD	FR	USD	1234567890	0					Utilities		iPad	iOS				
+APPLE	US	demo.app	Example Dev	Demo App	1.0	3	1	0	01/05/2026	01/05/2026	USD	US	USD	1234567890	0					Utilities		iPhone	iOS				
+APPLE	US	demo.app	Example Dev	Demo App	1.0	7	4	0	01/05/2026	01/05/2026	USD	US	USD	1234567890	0					Utilities		iPhone	iOS				
+APPLE	US	other.app	Example Dev	Other App	1.0	1	50	0	01/05/2026	01/05/2026	USD	US	USD	9876543210	0					Utilities		iPhone	iOS				
+APPLE	US	demo.pro	Example Dev	Demo Pro	1.0	IA1	1	0	01/05/2026	01/05/2026	USD	US	USD	5555555555	0		demo.app			Utilities		iPhone	iOS				

@@ -1,0 +1,24 @@
+# Secrets and personal configuration never belong in this repository
+*.p8
+*.pem
+*.key
+config.json
+!tests/fixtures/**/config.json
+.env
+.env.*
+
+# Downloaded App Store Connect data and generated reports
+_sales/
+analytics/
+!tests/fixtures/analytics/
+reports/
+ranks/
+reviews.json
+versions.json
+state.json
+*.part
+
+# Python / OS
+__pycache__/
+*.pyc
+.DS_Store

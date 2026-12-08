@@ -1,0 +1,6 @@
+Date	App Name	App Apple Identifier	Download Type	App Version	Device	Platform Version	Source Type	Page Type	Pre-Order	Territory	Counts
+2026-01-09	Demo App	1234567890	First-time download	1.0	iPhone	iOS 26.1	App Store search	Product page		US	4
+2026-01-09	Demo App	1234567890	First-time download	1.0	iPhone	iOS 26.1	App referrer	Product page		US	2
+2026-01-10	Demo App	1234567890	First-time download	1.0	iPhone	iOS 26.1	App Store search	Product page		US	3
+2026-01-10	Demo App	1234567890	First-time download	1.0	iPhone	iOS 26.1	Web referrer	Product page		US	1
+2026-01-10	Demo App	1234567890	Redownload	1.0	iPhone	iOS 26.1	App Store search	Product page		US	1

@@ -1,0 +1,7 @@
+Date	App Name	App Apple Identifier	Event	Download Type	App Version	Device	Platform Version	Source Type	Page Type	App Download Date	Territory	Counts	Unique Devices
+2026-01-01	Demo App	1234567890	Install	First-time download	1.0	iPhone	iOS 26.1	App Store search	Product page	2026-01-01	US	10	10
+2026-01-01	Demo App	1234567890	Install	First-time download	1.0	iPhone	iOS 26.1	App referrer	Product page	2026-01-01	US	5	5
+2026-01-02	Demo App	1234567890	Install	First-time download	1.0	iPhone	iOS 26.1	App Store search	Product page	2026-01-02	US	10	
+2026-01-02	Demo App	1234567890	Install	Redownload	1.0	iPhone	iOS 26.1	App Store search	Product page	2026-01-02	US	1	1
+2026-01-03	Demo App	1234567890	Delete		1.0	iPhone	iOS 26.1	App Store search	Product page	2026-01-01	US	2	2
+2026-01-12	Demo App	1234567890	Delete		1.0	iPhone	iOS 26.1	App referrer	Product page	2026-01-01	US	1	1

@@ -1,0 +1,224 @@
+import base64
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+
+from tests import FIXTURES, SCRIPTS
+from app_store_audit import client, config, fetch, report
+from app_store_audit.cli import main
+
+APP = "1234567890"
+
+
+def make_config(data_dir, **extra):
+    raw = {"issuer_id": "00000000-0000-0000-0000-000000000000", "key_id": "TESTKEY123", "vendor_number": "80000001",
+           "data_dir": data_dir, "apps": [{"app_id": APP, "name": "Demo App", "keywords": {"us": ["demo"]}}]}
+    raw.update(extra)
+    path = os.path.join(data_dir, "config.json")
+    with open(path, "w") as f:
+        json.dump(raw, f)
+    return path
+
+
+class ReportTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.cfg_path = make_config(self.tmp)
+        self.cfg = config.load(self.cfg_path, env={})
+        shutil.copytree(os.path.join(FIXTURES, "sales"), self.cfg.sales_dir())
+        shutil.copytree(os.path.join(FIXTURES, "analytics"), os.path.join(self.cfg.app_dir(APP), "analytics"))
+        os.makedirs(os.path.join(self.cfg.app_dir(APP), "ranks"))
+        for when, pos, ratings in (("2026-01-10", 40, [3, 4.67]), ("2026-01-21", 12, [5, 4.8])):
+            with open(os.path.join(self.cfg.app_dir(APP), "ranks", when + ".json"), "w") as f:
+                json.dump({"date": when, "keywords": {"us:demo": pos, "us:other": None}, "ratings": {"us": ratings}}, f)
+        with open(os.path.join(self.cfg.app_dir(APP), "reviews.json"), "w") as f:
+            json.dump([{"id": "r1", "date": "2026-01-15", "territory": "USA", "rating": 2, "title": "Crashes",
+                        "body": "It closes when I open it.", "answered": False},
+                       {"id": "r2", "date": "2026-01-14", "territory": "FRA", "rating": 5, "title": "Top",
+                        "body": "Super.", "answered": True}], f)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_full_report(self):
+        text = report.build(self.cfg, self.cfg.apps[0], today="2026-01-21")
+        for expected in ["# App Store audit: Demo App (1234567890)",
+                         "## Downloads (Sales reports, Pacific-time days)",
+                         "Data up to **2026-01-07** (Pacific)",
+                         "## Where users come from (Analytics Reports, UTC days)",
+                         "| App Store search (searched the App Store) | 12 |",
+                         "25 % (5/20)", "too few (1/5)",
+                         "## Retention (first-time installs, devices that share analytics)",
+                         "| Next day | 6 | 25 | 24 % |",
+                         "2026-01-19, 2026-01-20 excluded",
+                         "no crash report file received",
+                         "| US | demo | 12 | 40 | +28 |",
+                         "US 5 (4.8★, +2 since 2026-01-10)",
+                         "1 without a reply", "`r1`"]:
+            self.assertIn(expected, text)
+        self.assertNotIn("9876543210", text)       # another app of the account never leaks into the report
+
+    def test_report_without_any_data(self):
+        empty = config.load(make_config(tempfile.mkdtemp()), env={})
+        text = report.build(empty, empty.apps[0], today="2026-01-21")
+        self.assertIn("No download data on disk yet", text)
+        self.assertIn("## Data notes", text)
+
+    def test_charts(self):
+        dl = report.chart_downloads(self.cfg, self.cfg.apps[0], days=3)
+        self.assertEqual(dl["days"], "UTC")
+        self.assertEqual([r["date"] for r in dl["rows"]], ["2026-01-09", "2026-01-10", "2026-01-11"])
+        self.assertEqual(dl["rows"][1]["App Store search"], 3)
+        usage = report.chart_usage(self.cfg, self.cfg.apps[0])
+        flags = {r["date"]: r["provisional"] for r in usage["rows"]}
+        self.assertTrue(flags["2026-01-20"])
+        self.assertFalse(flags["2026-01-12"])
+
+    def test_cli_report_and_chart(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(main(["report", "--config", self.cfg_path]), 0)
+            self.assertEqual(main(["chart", "usage", "--config", self.cfg_path, "--days", "5"]), 0)
+        self.assertIn("report written:", out.getvalue())
+        chart = json.loads(out.getvalue().strip().splitlines()[-1])
+        self.assertEqual(len(chart["rows"]), 5)
+
+
+class ConfigTest(unittest.TestCase):
+    def test_environment_overrides_and_key_fallback(self):
+        tmp = tempfile.mkdtemp()
+        cfg = config.load(make_config(tmp), env={"ASC_VENDOR_NUMBER": "80000002", "ASC_APP_ID": "1111111111"})
+        self.assertEqual(cfg.vendor_number, "80000002")
+        self.assertEqual([a.app_id for a in cfg.apps], [APP, "1111111111"])
+        self.assertEqual(cfg.key("reports")[0], "TESTKEY123")      # no reports key: the default one is used
+        self.assertTrue(cfg.key()[1].endswith("AuthKey_TESTKEY123.p8"))
+        cfg2 = config.load(make_config(tmp, reports_key_id="REPORTS99"), env={})
+        self.assertEqual(cfg2.key("reports")[0], "REPORTS99")
+        with self.assertRaises(config.ConfigError):
+            cfg.find_app("nope")
+        self.assertEqual(cfg.find_app("demo app")[0].app_id, APP)
+        shutil.rmtree(tmp)
+
+    def test_template_is_private_and_never_overwritten(self):
+        tmp = tempfile.mkdtemp()
+        path = config.write_template(os.path.join(tmp, "sub", "config.json"))
+        self.assertFalse(config.loose_permissions(path))
+        with self.assertRaises(config.ConfigError):
+            config.write_template(path)
+        shutil.rmtree(tmp)
+
+    def test_mask(self):
+        self.assertEqual(config.mask("80000001"), "…001")
+        self.assertEqual(config.mask(None), "(not set)")
+
+
+@unittest.skipUnless(shutil.which("openssl"), "openssl not installed")
+class SigningTest(unittest.TestCase):
+    def test_jwt_signature_verifies(self):
+        tmp = tempfile.mkdtemp()
+        key, pub = os.path.join(tmp, "AuthKey_TEST.p8"), os.path.join(tmp, "pub.pem")
+        ec = subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout"], capture_output=True, check=True)
+        subprocess.run(["openssl", "pkcs8", "-topk8", "-nocrypt", "-out", key], input=ec.stdout, check=True, capture_output=True)
+        subprocess.run(["openssl", "ec", "-in", key, "-pubout", "-out", pub], check=True, capture_output=True)
+        token = client.make_jwt("issuer", "KEYID", key, now=1_700_000_000)
+        header, payload, signature = token.split(".")
+        pad = lambda s: s + "=" * (-len(s) % 4)  # noqa: E731
+        self.assertEqual(json.loads(base64.urlsafe_b64decode(pad(header))), {"alg": "ES256", "kid": "KEYID", "typ": "JWT"})
+        claims = json.loads(base64.urlsafe_b64decode(pad(payload)))
+        self.assertEqual(claims["aud"], "appstoreconnect-v1")
+        self.assertLessEqual(claims["exp"] - claims["iat"], 1200)
+        raw = base64.urlsafe_b64decode(pad(signature))
+        self.assertEqual(len(raw), 64)
+
+        def der_int(b):
+            b = b.lstrip(b"\0") or b"\0"
+            if b[0] & 0x80:
+                b = b"\0" + b
+            return b"\x02" + bytes([len(b)]) + b
+        body = der_int(raw[:32]) + der_int(raw[32:])
+        sig_path = os.path.join(tmp, "sig.der")
+        with open(sig_path, "wb") as f:
+            f.write(b"\x30" + bytes([len(body)]) + body)
+        check = subprocess.run(["openssl", "dgst", "-sha256", "-verify", pub, "-signature", sig_path],
+                               input=f"{header}.{payload}".encode(), capture_output=True)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        shutil.rmtree(tmp)
+
+    def test_bad_key_file(self):
+        with self.assertRaises(client.SigningError):
+            client.make_jwt("issuer", "KEYID", "/nonexistent/AuthKey_X.p8")
+
+
+class SafetyTest(unittest.TestCase):
+    def test_writes_refused_without_explicit_flag(self):
+        c = client.Client("issuer", "KEYID", "/nonexistent.p8")
+        with self.assertRaises(PermissionError):
+            c.request("/v1/analyticsReportRequests", method="POST", body={})
+        with self.assertRaises(PermissionError):
+            c.request("/v1/customerReviewResponses", method="POST", body={})
+
+    def test_write_bodies(self):
+        body = fetch.create_request_body(APP)
+        self.assertEqual(body["data"]["attributes"]["accessType"], "ONGOING")
+        self.assertEqual(body["data"]["relationships"]["app"]["data"]["id"], APP)
+        reply = fetch.reply_body("r1", "Thanks!")
+        self.assertEqual(reply["data"]["relationships"]["review"]["data"], {"type": "customerReviews", "id": "r1"})
+
+    def test_pick_ongoing_skips_stopped_and_snapshots(self):
+        reqs = [{"id": "a", "accessType": "ONE_TIME_SNAPSHOT", "stoppedDueToInactivity": False},
+                {"id": "b", "accessType": "ONGOING", "stoppedDueToInactivity": True},
+                {"id": "c", "accessType": "ONGOING", "stoppedDueToInactivity": False}]
+        self.assertEqual(fetch.pick_ongoing(reqs)["id"], "c")
+        self.assertIsNone(fetch.pick_ongoing(reqs[:2]))
+
+
+class FetchHelpersTest(unittest.TestCase):
+    def test_merge_segments_keeps_one_header(self):
+        merged = fetch.merge_segments(["﻿Date\tCounts\n2026-01-01\t1\n", "Date\tCounts\n2026-01-02\t2\n"])
+        self.assertEqual(merged.decode(), "Date\tCounts\n2026-01-01\t1\n2026-01-02\t2\n")
+
+    def test_ranks_snapshot(self):
+        tmp = tempfile.mkdtemp()
+        cfg = config.load(make_config(tmp, itunes_delay=0), env={})
+
+        def fake(path, params):
+            if path == "search":
+                return {"results": [{"trackId": 1}, {"trackId": 2}, {"trackId": int(APP)}]}
+            return {"results": [{"userRatingCount": 7, "averageUserRating": 4.71}]} if params["country"] == "us" else {"results": []}
+
+        out = fetch.fetch_ranks(cfg, cfg.apps[0], log=lambda s: None, today="2026-01-21", sleep=lambda s: None, get=fake)
+        self.assertEqual(out["keywords"], {"us:demo": 3})
+        self.assertEqual(out["ratings"], {"us": [7, 4.71]})
+        self.assertTrue(os.path.exists(os.path.join(cfg.app_dir(APP), "ranks", "2026-01-21.json")))
+        shutil.rmtree(tmp)
+
+
+class EntryPointTest(unittest.TestCase):
+    def test_runs_in_isolated_mode(self):
+        result = subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, "audit.py"), "--version"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertRegex(result.stdout.strip(), r"^\d+\.\d+\.\d+$")
+
+
+
+class PermissionsTest(unittest.TestCase):
+    def test_created_folders_are_owner_only(self):
+        tmp = tempfile.mkdtemp()
+        deep = os.path.join(tmp, "a", "b", "c")
+        fetch.ensure_dir(deep)
+        for folder in (os.path.join(tmp, "a"), os.path.join(tmp, "a", "b"), deep):
+            self.assertEqual(os.stat(folder).st_mode & 0o077, 0, folder)
+        fetch.write_json(os.path.join(deep, "x.json"), {"a": 1})
+        self.assertFalse(config.loose_permissions(os.path.join(deep, "x.json")))
+        shutil.rmtree(tmp)
+
+
+if __name__ == "__main__":
+    unittest.main()

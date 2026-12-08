@@ -1,0 +1,15 @@
+{
+  "name": "nicovlr",
+  "owner": {
+    "name": "nicovlr",
+    "url": "https://github.com/nicovlr"
+  },
+  "description": "Claude Code skills for indie app developers.",
+  "plugins": [
+    {
+      "name": "app-store-audit",
+      "source": "./",
+      "description": "Audit your App Store downloads, traffic sources, retention, deletions, keyword ranks and reviews from official App Store Connect data. Local and read-only."
+    }
+  ]
+}

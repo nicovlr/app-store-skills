@@ -1,0 +1,9 @@
+Date	App Name	App Apple Identifier	App Version	Device	Platform Version	Source Type	Page Type	App Download Date	Territory	Sessions	Total Session Duration	Unique Devices
+2026-01-01	Demo App	1234567890	1.0	iPhone	iOS 26.1	App Store search	Product page	2026-01-01	US	12	3600	10
+2026-01-01	Demo App	1234567890	1.0	iPhone	iOS 26.1	App referrer	Product page	2026-01-01	US	5	600	5
+2026-01-02	Demo App	1234567890	1.0	iPhone	iOS 26.1	App Store search	Product page	2026-01-01	US	4	400	3
+2026-01-02	Demo App	1234567890	1.0	iPhone	iOS 26.1	App referrer	Product page	2026-01-01	US	1	60	
+2026-01-02	Demo App	1234567890	1.0	iPhone	iOS 26.1	App Store search	Product page	2026-01-02	US	10	1200	8
+2026-01-03	Demo App	1234567890	1.0	iPhone	iOS 26.1	App Store search	Product page	2026-01-02	US	2	100	2
+2026-01-08	Demo App	1234567890	1.0	iPhone	iOS 26.1	App Store search	Product page	2026-01-01	US	1	30	1
+2026-01-20	Demo App	1234567890	1.0	iPhone	iOS 26.1	App Store search	Product page		US	3	90	2
