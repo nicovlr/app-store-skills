@@ -57,6 +57,18 @@ class WrappedRepoTest(unittest.TestCase):
             for src in re.findall(r'src="([^"]+)"', site):
                 self.assertIn("docs/" + src, files)
             self.assertIn('href="demo/"', site)
+            # The article, linked from the page and from llms.txt; every local link on a site page resolves.
+            article = "docs/which-ai-sends-you-users/index.html"
+            self.assertIn(article, files)
+            self.assertIn('href="which-ai-sends-you-users/"', site)
+            self.assertIn("/which-ai-sends-you-users/", read(os.path.join(out, "docs", "llms.txt")))
+            for page in ("docs/index.html", article):
+                html = read(os.path.join(out, page))
+                for link in re.findall(r'(?:src|href)="([^"#:]+)"', html):
+                    target = os.path.normpath(os.path.join(os.path.dirname(page), link))
+                    if link.endswith("/"):
+                        target = os.path.join(target, "index.html")
+                    self.assertIn(target, files, "%s links to %s" % (page, link))
 
     def test_public_demo_keeps_what_the_readme_shows(self):
         """The demo is published: its data must hold no count, no quoted review and no number of countries."""

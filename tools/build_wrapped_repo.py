@@ -9,8 +9,8 @@ replaced by:
   copied unchanged;
 - `install.sh`, `LICENSE` and `.gitignore` from this repository;
 - `README.md` and `CONTRIBUTING.md` from `tools/wrapped-repo/`, and the GIFs from `docs/images/wrapped-2026/`;
-- its GitHub Pages site in `docs/` (Pages serves `main`, `/docs`): the page and `llms.txt` from
-  `tools/wrapped-repo/site/`, the demo story from `docs/demo/index.html` (`tools/public_demo.py` writes it), and
+- its GitHub Pages site in `docs/` (Pages serves `main`, `/docs`): everything in `tools/wrapped-repo/site/`
+  (the page, `llms.txt`, the articles), the demo story from `docs/demo/index.html` (`tools/public_demo.py` writes it), and
   the GIFs and the social preview image;
 - its own plugin and marketplace files, at this repository's version.
 
@@ -28,7 +28,6 @@ NAME = "app-store-wrapped"
 SKILLS = ("app-store-wrapped", "app-store-audit")
 COPIED = ("install.sh", "LICENSE", ".gitignore")
 IMAGES = ("story.gif", "card.gif", "social.png")
-SITE = ("index.html", "llms.txt")
 SKIP = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store")
 DESCRIPTION = ("The App Store Wrapped skill for Claude Code and Codex: your own App Store Connect data as a story "
                "to tap through with music, and MP4 and PNG files to post, for a week, a month, a year or since "
@@ -91,8 +90,7 @@ def build(out: str) -> list:
     os.makedirs(os.path.join(out, "docs", "images"))
     for name in IMAGES:
         shutil.copy2(os.path.join(ROOT, "docs", "images", "wrapped-2026", name), os.path.join(out, "docs", "images", name))
-    for name in SITE:
-        shutil.copy2(os.path.join(src, "site", name), os.path.join(out, "docs", name))
+    shutil.copytree(os.path.join(src, "site"), os.path.join(out, "docs"), ignore=SKIP, dirs_exist_ok=True)
     os.makedirs(os.path.join(out, "docs", "demo"))
     shutil.copy2(os.path.join(ROOT, "docs", "demo", "index.html"), os.path.join(out, "docs", "demo", "index.html"))
     open(os.path.join(out, "docs", ".nojekyll"), "w").close()      # plain files: no Jekyll build

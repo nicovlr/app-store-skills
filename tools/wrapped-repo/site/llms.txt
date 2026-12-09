@@ -12,6 +12,7 @@ The story shows the app's takeoff and best month, its biggest day, the top refer
 - [README](https://github.com/nicovlr/app-store-wrapped/blob/main/README.md): install, usage, what you get
 - [SKILL.md](https://github.com/nicovlr/app-store-wrapped/blob/main/skills/app-store-wrapped/SKILL.md): what the agent does, step by step
 - [Live demo](https://nicovlr.github.io/app-store-wrapped/demo/): Swiped's App Store Wrapped 2026, to tap through
+- [Which AI sends you users?](https://nicovlr.github.io/app-store-wrapped/which-ai-sends-you-users/): how App Store Connect's App Downloads Detailed report names the app behind "App referrer" downloads (ChatGPT for 54 % of Swiped's new users), what it hides, and how to check yours
 - [Releases](https://github.com/nicovlr/app-store-wrapped/releases): the demo story and card as MP4
 
 ## Related

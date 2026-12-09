@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>54 % of my iOS app's new users came from a link inside another app. Apple names the app: ChatGPT.</title>
+<meta name="description" content="App Store Connect's dashboard says “App referrer” and stops. The App Downloads Detailed report names the app behind each download. How to get it, what it hides, and how to check which AI sends your iOS app its users.">
+<link rel="canonical" href="https://nicovlr.github.io/app-store-wrapped/which-ai-sends-you-users/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="54 % of my iOS app's new users came from a link inside another app. Apple names the app: ChatGPT.">
+<meta property="og:description" content="The App Store Connect report almost nobody opens, what it hides, and how to check which AI sends your app its users.">
+<meta property="og:url" content="https://nicovlr.github.io/app-store-wrapped/which-ai-sends-you-users/">
+<meta property="og:image" content="https://nicovlr.github.io/app-store-wrapped/images/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "54 % of my iOS app's new users came from a link inside another app. Apple names the app: ChatGPT.",
+  "description": "App Store Connect's App Downloads Detailed report names the app behind App referrer downloads. How to get it, what it hides, and how to check which AI sends an iOS app its users.",
+  "datePublished": "2026-12-10",
+  "author": {"@type": "Person", "name": "nicovlr", "url": "https://github.com/nicovlr"},
+  "url": "https://nicovlr.github.io/app-store-wrapped/which-ai-sends-you-users/",
+  "image": "https://nicovlr.github.io/app-store-wrapped/images/social.png",
+  "keywords": "App Store Connect, App referrer, ChatGPT, AI referrals, iOS, Analytics Reports API, App Downloads Detailed, indie developer"
+}
+</script>
+<style>
+  :root { --cream: #f2ede2; --ink: #15130f; --red: #b33a50; --green: #48ad68; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: var(--cream); color: var(--ink); }
+  body { font: 500 19px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -.005em; }
+  a { color: inherit; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 22px 0; }
+  .mark { font-weight: 900; letter-spacing: -.03em; font-size: 19px; text-decoration: none; }
+  .gh { font-weight: 800; font-size: 15px; text-decoration: none; background: var(--ink); color: var(--cream); padding: 10px 14px; }
+  .kicker { font: 700 13px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; }
+  .title { padding: 40px 0 56px; }
+  h1 { font-weight: 900; font-size: clamp(40px, 6.4vw, 84px); line-height: .95; letter-spacing: -.05em; margin: 18px 0 0; max-width: 15em; }
+  .band { background: var(--red); color: var(--cream); }
+  .band.ink { background: var(--ink); color: var(--cream); }
+  .band.green { background: var(--green); color: var(--ink); }
+  .figures { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 0; padding: 0 28px; }
+  .figures div { padding: 34px 24px 30px 0; border-right: 2px solid currentColor; }
+  .figures div + div { padding-left: 24px; }
+  .figures div:last-child { border-right: 0; }
+  .figures b { display: block; font-weight: 900; font-size: clamp(56px, 9vw, 120px); line-height: .9; letter-spacing: -.06em; }
+  .figures span { display: block; margin-top: 10px; font-weight: 650; font-size: 18px; max-width: 18em; }
+  article { max-width: 760px; padding: 64px 0 72px; }
+  article p, article ul, article ol, article pre { margin-bottom: 22px; }
+  article h2 { font-weight: 900; font-size: clamp(30px, 4vw, 44px); line-height: 1; letter-spacing: -.04em; margin: 52px 0 22px; }
+  article ul, article ol { padding-left: 1.2em; }
+  article li { margin-bottom: 10px; }
+  code { font: 600 .9em ui-monospace, "SF Mono", Menlo, monospace; }
+  pre { font: 600 15px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--ink); color: var(--cream); padding: 16px 18px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+  .cta { display: flex; flex-wrap: wrap; gap: 14px; margin: 30px 0 8px; }
+  .btn { display: inline-block; font-weight: 800; font-size: 18px; text-decoration: none; padding: 16px 20px; border: 2px solid var(--ink); }
+  .btn.solid { background: var(--ink); color: var(--cream); }
+  footer.wrap { padding: 40px 28px 60px; font-size: 16px; }
+  footer p + p { margin-top: 8px; }
+  @media (max-width: 760px) {
+    .figures { grid-template-columns: 1fr; }
+    .figures div { border-right: 0; border-bottom: 2px solid currentColor; padding: 26px 0; }
+    .figures div + div { padding-left: 0; }
+    .figures div:last-child { border-bottom: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="mark" href="../">App Store Wrapped <span style="font-weight:600">skill</span></a>
+    <a class="gh" href="https://github.com/nicovlr/app-store-wrapped">Star it on GitHub →</a>
+  </header>
+  <div class="title">
+    <p class="kicker">Article · December 10, 2026 · by <a href="https://github.com/nicovlr">nicovlr</a></p>
+    <h1>54 % of my iOS app's new users came from a link inside another app. Apple names the app: ChatGPT.</h1>
+  </div>
+</div>
+
+<div class="band">
+  <div class="wrap figures">
+    <div><b>54 %</b><span>of new users came through a link inside another app: ChatGPT.</span></div>
+    <div><b>42 %</b><span>from App Store search.</span></div>
+    <div><b>3 %</b><span>from browsing the App Store.</span></div>
+  </div>
+</div>
+
+<div class="wrap">
+<article>
+  <p>I make Swiped: Photo &amp; Video Cleaner, a small iOS app, on my own. For seven months it was quiet. Then
+    November came, and November alone made 69 % of all its downloads since launch. The biggest day, November 22,
+    was 14 times an average day.</p>
+  <p>I wanted to know where those people came from. App Store Connect's dashboard gave me the usual answer: App
+    Store search, App Store browse, “App referrer”, “Web referrer”. The answer that mattered was hidden one level
+    down.</p>
+
+  <h2>The report almost nobody opens</h2>
+  <p>“App referrer” means someone tapped a link to your App Store page inside another app: a chat assistant, a
+    social app, a mail app, or a browser other than Safari. The dashboard stops there.</p>
+  <p>Apple's Analytics Reports go further. The <b>App Downloads Detailed</b> report adds a <code>Source Info</code>
+    column with the referring app's bundle id. <code>com.openai.chat</code> is ChatGPT.</p>
+  <p>For Swiped:</p>
+  <ul>
+    <li><b>54 %</b> of new users came through a link inside another app, and Apple names that app: <b>ChatGPT</b>.</li>
+    <li><b>42 %</b> came from App Store search.</li>
+    <li><b>3 %</b> came from browsing the App Store (Today, charts).</li>
+  </ul>
+  <p>I didn't pay for ads, and I didn't ask anyone to recommend it. People asked an AI assistant for an app that
+    cleans up their photos, and it answered with mine.</p>
+
+  <h2>Three things to know before you look at yours</h2>
+  <ol>
+    <li><b>The reports only exist from the day you ask for them.</b> You create one “ongoing” report request per
+      app (an Admin key can do it once), and the first files arrive a day or two later. There is no history
+      before that day, so ask now even if you won't read them until next month.</li>
+    <li><b>Rows under 5 are dropped.</b> Apple hides any row with fewer than five downloads, for privacy. Every
+      count by referrer is a minimum, and a small app sees a sample of its referrers, not all of them.</li>
+    <li><b>Don't over-read small differences.</b> In my data, users who came from search deleted the app within 7
+      days more often than the others: 24 % against 11 %. That looks like a finding. It isn't: p = 0.025, and
+      after correcting for the four comparisons I ran, it's not significant. A dashboard would have shown it as
+      a result.</li>
+  </ol>
+
+  <h2>Why this matters for indie developers</h2>
+  <p>On the web, AI assistants send 0.60 % of website traffic, against 26.57 % for search engines
+    (<a href="https://ahrefs.com/benchmarks/ai-vs-search">Ahrefs, November 2026 data</a>). For one small iOS app,
+    they sent more than half of its new users.</p>
+  <p>The link they send people to is your App Store page. AppTweak found that 37.6 % of the sources ChatGPT cites
+    when it recommends a mobile app are App Store pages
+    (<a href="https://www.apptweak.com/en/aso-blog/which-sources-do-ai-search-engines-cite-when-recommending-mobile-apps">AppTweak,
+    125,000+ answers, May 2026</a>). Your subtitle, your description and your reviews are what the assistant
+    reads.</p>
+
+  <h2>Check yours</h2>
+  <p>I turned this into free, open-source skills for Claude Code and Codex. They run on your Mac, read-only, with
+    Python's standard library, and they only show percentages unless you ask for counts.</p>
+  <ul>
+    <li><b>Which AI sends you users:</b> the <code>ai-referrals</code> skill in
+      <a href="https://github.com/nicovlr/app-store-skills">App Store Skills</a>, with retention, deletions,
+      reviews and keywords. Ask your agent <i>“which AI recommends my app?”</i>.</li>
+    <li><b>Your App Store Wrapped:</b> since it's Wrapped season, there is also a skill that turns the same data
+      into a 50-second story with music, plus the video and images to post. It ends with your app's personality.
+      Swiped got The Rocket. <a href="../demo/">Tap through mine</a>.</li>
+  </ul>
+  <p>In Claude Code:</p>
+  <pre>/plugin install app-store-wrapped --marketplace nicovlr/app-store-wrapped</pre>
+  <p>In Codex and other agents that read Agent Skills:</p>
+  <pre>npx skills add nicovlr/app-store-wrapped --skill '*' -a codex -g -y</pre>
+  <p>Then ask <i>“make my App Store Wrapped 2026”</i>. The first time, it sets up a read-only App Store Connect API
+    key with you, which takes about five minutes.</p>
+  <p>If you run it, I'd like to know which AI sends you users, and which personality your app gets.</p>
+  <div class="cta">
+    <a class="btn solid" href="../demo/">Tap through a real one →</a>
+    <a class="btn" href="https://github.com/nicovlr/app-store-wrapped">Code on GitHub</a>
+  </div>
+</article>
+</div>
+
+<div class="band green">
+  <footer class="wrap">
+    <p><b>App Store Wrapped</b> is part of <a href="https://github.com/nicovlr/app-store-skills">App Store
+      Skills</a>: which AI sends you users, retention, deletions, reviews, keywords and release notes, from your own
+      App Store Connect data.</p>
+    <p>MIT license · by <a href="https://github.com/nicovlr">nicovlr</a> ·
+      <a href="../">App Store Wrapped</a> · <a href="../llms.txt">llms.txt</a></p>
+  </footer>
+</div>
+</body>
+</html>
