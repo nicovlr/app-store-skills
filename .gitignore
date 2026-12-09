@@ -22,3 +22,6 @@ state.json
 __pycache__/
 *.pyc
 .DS_Store
+
+# Launch kit drafts (never published)
+launch/

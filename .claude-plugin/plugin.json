@@ -1,15 +1,15 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
-  "name": "app-store-audit",
-  "displayName": "App Store Audit",
-  "version": "0.1.0",
-  "description": "Ask \"how is my app doing?\" and get an honest audit from official App Store Connect data: downloads, where users come from, retention, deletions, sessions, keyword ranks, ratings and unanswered reviews. Runs locally, read-only, Python standard library only.",
+  "name": "app-store-skills",
+  "displayName": "App Store Skills",
+  "version": "0.2.0",
+  "description": "Seven skills for iOS and macOS developers, built on official App Store Connect data: an honest audit, which AI assistant sends you users, a shareable stats card in percentages, review replies and complaint themes, keyword ranks and keyword-field lint, release notes for every locale, launch posts. Local, read-only, Python standard library only.",
   "author": {
     "name": "nicovlr",
     "url": "https://github.com/nicovlr"
   },
-  "homepage": "https://github.com/nicovlr/app-store-audit-skill",
-  "repository": "https://github.com/nicovlr/app-store-audit-skill",
+  "homepage": "https://github.com/nicovlr/app-store-skills",
+  "repository": "https://github.com/nicovlr/app-store-skills",
   "license": "MIT",
-  "keywords": ["app-store-connect", "ios", "macos", "analytics", "retention", "app-store", "indie-dev", "aso"]
+  "keywords": ["app-store-connect", "ios", "macos", "indie-dev", "aso", "analytics", "chatgpt", "app-store", "retention", "reviews", "release-notes", "buildinpublic"]
 }

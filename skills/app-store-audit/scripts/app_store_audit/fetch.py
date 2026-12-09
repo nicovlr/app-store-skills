@@ -8,6 +8,7 @@ import io
 import json
 import os
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Callable, Dict, List, Optional
@@ -21,6 +22,9 @@ WANTED_REPORTS = {
     "App Store Installation and Deletion Standard": "installs",
     "App Sessions Standard": "sessions",
     "App Crashes": "crashes",
+    # Detailed variants name the referring app or website ("Source Info") but drop rows under 5
+    "App Downloads Detailed": "downloads-detailed",
+    "App Store Discovery and Engagement Detailed": "discovery-detailed",
 }
 
 Log = Callable[[str], None]
@@ -218,11 +222,25 @@ def fetch_analytics(cfg, client: Client, app, log: Log = print) -> dict:
 
 # ---------------------------------------------------------------- public iTunes Search API (no account)
 
+def read_url_json(url: str, timeout: int = 60, attempts: int = 3, sleep=time.sleep):
+    """GET a public Apple JSON endpoint (itunes.apple.com only). Retries on rate limiting (Apple answers
+    403 or 429 when the roughly 20 calls a minute are exceeded)."""
+    if not url.startswith("https://itunes.apple.com/"):
+        raise ValueError("only itunes.apple.com is read without a key")
+    req = urllib.request.Request(url, headers={"User-Agent": "app-store-skills/0.2"})
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                return json.loads(response.read() or b"{}")
+        except urllib.error.HTTPError as error:
+            if error.code in (403, 429, 503) and attempt < attempts - 1:
+                sleep(20 * (attempt + 1))
+                continue
+            raise
+
+
 def itunes(path: str, params: dict, timeout: int = 60):
-    url = "https://itunes.apple.com/" + path + "?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={"User-Agent": "app-store-audit/0.1"})
-    with urllib.request.urlopen(req, timeout=timeout) as response:
-        return json.loads(response.read())
+    return read_url_json("https://itunes.apple.com/" + path + "?" + urllib.parse.urlencode(params), timeout)
 
 
 def rank_of(app_id: str, results: List[dict]) -> Optional[int]:

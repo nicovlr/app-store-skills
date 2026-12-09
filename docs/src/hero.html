@@ -1,0 +1,63 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:#f5f5f7;font-family:-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif;color:#1d1d1f;-webkit-font-smoothing:antialiased}
+.wrap{width:1200px;height:640px;box-sizing:border-box;padding:44px 56px;position:relative}
+.top{font-size:15px;color:#6e6e73;letter-spacing:.02em;margin-bottom:22px}
+.top b{color:#1d1d1f;font-weight:600}
+.ask{position:absolute;right:56px;top:84px;background:#0a66d8;color:#fff;font-size:20px;font-weight:500;
+     padding:13px 20px;border-radius:22px 22px 6px 22px}
+.card{position:absolute;left:56px;right:56px;top:152px;bottom:40px;background:#fff;border-radius:28px;
+      padding:30px 34px;box-sizing:border-box;display:flex;gap:34px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.text{flex:1;font-size:18px;line-height:1.48}
+.text p{margin:0 0 14px}
+.big{font-size:56px;font-weight:700;color:#0a66d8;letter-spacing:-1.5px;line-height:1;margin:0 0 10px}
+.muted{color:#6e6e73;font-size:16px}
+.chart{width:570px}
+.legend{display:flex;gap:18px;font-size:14px;color:#1d1d1f;margin:4px 0 12px;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.cap{font-size:13px;color:#6e6e73;margin-top:8px;line-height:1.45}
+.fade{opacity:0}
+</style></head><body><div class="wrap">
+<div class="top"><b>Swiped</b> · real App Store Connect data · percentages only · <b>app-store-skills</b></div>
+<div class="ask fade" id="a0">Where do my users come from?</div>
+<div class="card fade" id="a1">
+  <div class="text">
+    <div class="big fade" id="a2">54&nbsp;%</div>
+    <p class="fade" id="a3">of your new users came from a link inside another app. Apple names it: <b>ChatGPT</b>
+    (<code>com.openai.chat</code>). App Store search brings <b>42&nbsp;%</b>.</p>
+    <p class="fade" id="a4">Search users deleted the app within 7 days more often: <b>24&nbsp;%</b>
+    vs <b>11&nbsp;%</b> for ChatGPT links.</p>
+    <p class="fade muted" id="a5">p = 0.025, not significant after correcting for 4 tests.
+    Don't conclude yet. Next-day return: 30&nbsp;%, day 7: 8&nbsp;%.</p>
+  </div>
+  <div class="chart fade" id="a6">
+    <div style="font-size:15px;font-weight:600;margin-bottom:2px">Share of first-time downloads, 7-day rolling</div>
+    <div class="legend"><span><i style="background:#0a66d8"></i>Links in other apps (ChatGPT)</span>
+      <span><i style="background:#0a66d8;opacity:.38"></i>App Store search</span>
+      <span><i style="background:#d2d2d7"></i>Other</span></div>
+    <svg width="568" height="234" viewBox="0 -8 568 234" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif">
+  <defs><clipPath id="reveal"><rect id="revealRect" x="0" y="0" width="520" height="200"/></clipPath></defs>
+  <line x1="0" x2="520" y1="200.0" y2="200.0" stroke="#e5e5ea" stroke-width="1"/><text x="528" y="204.0" font-size="12" fill="#6e6e73">0 %</text><line x1="0" x2="520" y1="100.0" y2="100.0" stroke="#e5e5ea" stroke-width="1"/><text x="528" y="104.0" font-size="12" fill="#6e6e73">50 %</text><line x1="0" x2="520" y1="0.0" y2="0.0" stroke="#e5e5ea" stroke-width="1"/><text x="528" y="4.0" font-size="12" fill="#6e6e73">100 %</text>
+  <g clip-path="url(#reveal)">
+    <polygon points="0,200 0.0,92.0 34.7,84.0 69.3,88.0 104.0,88.0 138.7,84.0 173.3,84.0 208.0,90.0 242.7,90.0 277.3,96.0 312.0,92.0 346.7,90.0 381.3,94.0 416.0,92.0 450.7,96.0 485.3,94.0 520.0,94.0 520,200" fill="#0a66d8"/>
+    <polygon points="0.0,92.0 34.7,84.0 69.3,88.0 104.0,88.0 138.7,84.0 173.3,84.0 208.0,90.0 242.7,90.0 277.3,96.0 312.0,92.0 346.7,90.0 381.3,94.0 416.0,92.0 450.7,96.0 485.3,94.0 520.0,94.0 520.0,94.0 485.3,94.0 450.7,96.0 416.0,92.0 381.3,94.0 346.7,90.0 312.0,92.0 277.3,96.0 242.7,90.0 208.0,90.0 173.3,84.0 138.7,84.0 104.0,88.0 69.3,88.0 34.7,84.0 0.0,92.0" fill="#0a66d8"/>
+    <polygon points="0.0,12.0 34.7,10.0 69.3,10.0 104.0,8.0 138.7,8.0 173.3,10.0 208.0,12.0 242.7,12.0 277.3,12.0 312.0,12.0 346.7,12.0 381.3,8.0 416.0,6.0 450.7,6.0 485.3,2.0 520.0,2.0 520.0,94.0 485.3,94.0 450.7,96.0 416.0,92.0 381.3,94.0 346.7,90.0 312.0,92.0 277.3,96.0 242.7,90.0 208.0,90.0 173.3,84.0 138.7,84.0 104.0,88.0 69.3,88.0 34.7,84.0 0.0,92.0" fill="#0a66d8" fill-opacity="0.38"/>
+    <polygon points="0,0 520,0 520.0,2.0 485.3,2.0 450.7,6.0 416.0,6.0 381.3,8.0 346.7,12.0 312.0,12.0 277.3,12.0 242.7,12.0 208.0,12.0 173.3,10.0 138.7,8.0 104.0,8.0 69.3,10.0 34.7,10.0 0.0,12.0" fill="#d2d2d7"/>
+  </g>
+  <text x="0" y="220" font-size="12" fill="#6e6e73">Nov 22</text>
+  <text x="520" y="220" font-size="12" fill="#6e6e73" text-anchor="end">Dec 07</text>
+</svg>
+    <div class="cap">Analytics Reports, UTC days. Named referrer from Apple's Detailed report.</div>
+  </div>
+</div>
+</div>
+<script>
+const t = parseFloat(new URLSearchParams(location.search).get('t') || '99');
+const steps = {a0:[0.3,0.8], a1:[1.0,1.4], a2:[1.4,1.9], a3:[1.7,2.3], a4:[2.6,3.2], a5:[3.3,3.8], a6:[1.6,2.0]};
+for (const [id,[s,e]] of Object.entries(steps)) {
+  const v = Math.max(0, Math.min(1, (t - s) / (e - s)));
+  document.getElementById(id).style.opacity = v;
+}
+const r = document.getElementById('revealRect');
+const k = Math.max(0, Math.min(1, (t - 2.0) / 1.6));
+r.setAttribute('width', (520 * (1 - Math.pow(1 - k, 3))).toFixed(1));
+</script></body></html>

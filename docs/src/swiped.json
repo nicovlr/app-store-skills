@@ -1,0 +1,16 @@
+{
+ "about": "Swiped: Photo & Video Cleaner (App Store id 6761209879). Real App Store Connect data, percentages and shares only. Computed on 2026-12-09 with the app-store-audit and ai-referrals skills.",
+ "window": ["2026-11-16", "2026-12-07"],
+ "share_of_first_downloads": {"App referrer (links in other apps)": 54, "App Store search": 42, "App Store browse": 3, "Web referrer": 2},
+ "named_referrers": {"App Store Connect API, Detailed report": "every named App referrer row is com.openai.chat (ChatGPT)", "App Store Connect web, Oct 25 to Nov 23": "ChatGPT named for 98 % of App referrer first-time downloads"},
+ "rolling_7_day_share": {
+  "dates": ["11-22", "11-23", "11-24", "11-25", "11-26", "11-27", "11-28", "11-29", "11-30", "12-01", "12-02", "12-03", "12-04", "12-05", "12-06", "12-07"],
+  "app_referrer": [54, 58, 56, 56, 58, 58, 55, 55, 52, 54, 55, 53, 54, 52, 53, 53],
+  "search": [40, 37, 39, 40, 38, 37, 39, 39, 42, 40, 39, 43, 43, 45, 46, 46]
+ },
+ "deleted_within_7_days": {"App Store search": 24, "App referrer (ChatGPT links)": 11, "All sources": 16, "fisher_p_app_referrer_vs_others": 0.025, "bonferroni_threshold": 0.013, "verdict": "not significant yet"},
+ "return_day_n": {"1": 30, "2": 15, "3": 11, "4": 8, "5": 7, "6": 5, "7": 8, "14": 3},
+ "coverage_note": "Usage, return and deletions cover devices that share analytics with developers, about 31 % of first-time downloads.",
+ "first_time_downloads_change_30_days": "+1058 %",
+ "keyword_lint": "fr-FR and fr-CA: 'photo' repeats 'photos' from the name; de-DE: 'foto' repeats 'Fotos'"
+}

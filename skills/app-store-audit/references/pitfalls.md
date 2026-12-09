@@ -58,9 +58,16 @@ Rows without "App Download Date" still count in totals but not in cohorts.
 
 ## "Detailed" reports hide small rows
 
-The *Detailed* variants (with "Source Info", the referring app or website) drop rows under 5. For a small app that
-removes most of the data, so the skill uses the *Standard* reports, whose "Source Type" (App Store search,
-App Store browse, App referrer, Web referrer, ...) is complete. The referring app's name is therefore not shown.
+The *Detailed* variants add "Source Info": the referring app's bundle id (App referrer, e.g. `com.openai.chat` for
+ChatGPT) or the referring website (Web referrer). But they drop every row under 5, and a row is split by device,
+OS version, territory and page type. On a small real app, only 6 % of App referrer downloads landed in a Detailed
+row (all of them ChatGPT), while App Store Connect on the web named ChatGPT for 98 % of that traffic. So totals
+always come from the *Standard* reports (complete), and the Detailed reports are used only to **name** referrers,
+with the share of the traffic those names cover. Every count taken from them is a minimum.
+
+Attribution rules (Apple's App Download report documentation): a tap in Safari on a website is a Web referrer
+(the last URL of a redirect chain); on iOS, a tap in another browser such as Chrome is an App referrer named after
+that browser; on macOS, other browsers count as Web referrers.
 
 ## Usage only covers devices that share analytics
 

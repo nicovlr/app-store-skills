@@ -1,0 +1,4 @@
+Date	App Name	App Apple Identifier	Event	Page Type	Page Title	Source Type	Source Info	Campaign	Engagement Type	Device	Platform Version	Territory	Counts	Unique Counts
+2026-01-11	Demo App	1234567890	Page view	Product page	Default	App referrer	com.openai.chat			iPhone	iOS 26.1	US	12	10
+2026-01-11	Demo App	1234567890	Impression	No page	No page	App Store search				iPhone	iOS 26.1	US	40	31
+2026-01-11	Demo App	1234567890	Tap	Product page	Default	App referrer	com.openai.chat		Get	iPhone	iOS 26.1	US	6	6

@@ -1,6 +1,6 @@
 ---
 name: app-store-audit
-description: Audit an iOS or macOS app's App Store performance from official App Store Connect data, locally and read-only - first-time downloads (7 and 30 days vs the previous period), where users come from (App Store search, browse, app and web referrers), next-day / day-7 / day-14 retention, deletions, sessions, keyword ranks, ratings and reviews without a reply. Use when the user asks "how is my app doing", "audit my App Store downloads", "where do my users come from", "what is my retention", "why did downloads drop", "App Store Connect stats" or the same in any language (e.g. "comment va mon app", "mes téléchargements", "wie läuft meine App", "cómo va mi app").
+description: Audit an iOS or macOS app's App Store performance from official App Store Connect data, locally and read-only - first-time downloads (7 and 30 days vs the previous period), where users come from (App Store search, browse, app and web referrers, with the referring apps Apple names such as ChatGPT), next-day / day-7 / day-14 retention, deletions, sessions, keyword ranks, ratings and reviews without a reply. Use when the user asks "how is my app doing", "audit my App Store downloads", "where do my users come from", "what is my retention", "why did downloads drop", "App Store Connect stats" or the same in any language (e.g. "comment va mon app", "mes téléchargements", "wie läuft meine App", "cómo va mi app").
 license: MIT
 compatibility: Python 3.9+ standard library and the system openssl; network access to api.appstoreconnect.apple.com and itunes.apple.com.
 allowed-tools:
@@ -70,6 +70,8 @@ new) and `report`, then answer from the relevant section.
 - Retention = active exactly on day N, not "came back at least once".
 - "no crash report file received" is not "zero crashes".
 - Keyword ranks come from the public search API and vary by device and account: trends only.
+- Referrer names (the "Who sends you users" section) come from Detailed reports that drop rows under 5:
+  quote the share of App referrer downloads they cover, and call the counts minimums.
 
 ## Files
 
@@ -77,4 +79,5 @@ new) and `report`, then answer from the relevant section.
 - [references/metrics.md](references/metrics.md): exact definition of every number in the report.
 - [references/apple-report-formats.md](references/apple-report-formats.md): report names, columns, product types, source types.
 - [references/setup-keys.md](references/setup-keys.md): API keys, roles, vendor number, config file, environment variables.
-- `scripts/audit.py`: the command line (`init`, `setup`, `fetch`, `report`, `chart`, `create-request`, `reply`).
+- `scripts/audit.py`: the command line (`init`, `setup`, `fetch`, `report`, `chart`, `create-request`, `reply`), also used
+  by the other skills of the pack (`referrers`, `wrapped`, `reviews`, `keywords`, `release-notes`, `launch`).

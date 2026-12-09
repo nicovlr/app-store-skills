@@ -1,0 +1,11 @@
+{
+ "date": "2026-12-09",
+ "queries": 24,
+ "storefronts": 13,
+ "calls": 120,
+ "distinct_apps_returned": 3269,
+ "cleaning_word_in_name": 1991,
+ "photo_or_storage_cleaners": 1770,
+ "photo_or_storage_cleaners_released_this_year": 917,
+ "photo_or_storage_cleaners_released_since_2024": 1476
+}

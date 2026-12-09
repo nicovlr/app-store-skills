@@ -46,6 +46,17 @@ Each file holds 2 dates; each date is in 2 files.
 `App Download Date`, `Territory`, `Sessions`, `Total Session Duration` (seconds), `Unique Devices`.
 Revised for about 3 days.
 
+### App Downloads Detailed → `downloads-detailed/`
+
+Same columns as Standard plus `Source Info` (referring app bundle id or website), `Campaign`, `Page Title`.
+Rows under 5 are dropped. Read by `referrers` for names only.
+
+### App Store Discovery and Engagement Detailed → `discovery-detailed/`
+
+`Date`, `Event` (Impression, Page view, Tap), `Page Type`, `Source Type`, `Source Info`, `Engagement Type`
+(Get, Open, ...), `Device`, `Territory`, `Counts`, `Unique Counts`. Rows under 5 are dropped. `referrers` adds up
+`Counts` of `Page view` rows per referrer (`Unique Counts` cannot be added across rows).
+
 ### App Crashes → `crashes/`
 
 Often no file at all for small apps. When present, the report sums the first column whose name contains "crash";
@@ -53,8 +64,7 @@ check the header of the first file you receive.
 
 ### Not used (and why)
 
-- *Detailed* variants: rows under 5 are dropped, useless for small apps.
-- App Store Discovery and Engagement: impressions and page views use per-row unique counts that cannot be added
+- App Store Discovery and Engagement *Standard*: impressions and page views use per-row unique counts that cannot be added
   across rows; left out rather than reported wrong.
 
 ## Source Type values
@@ -68,6 +78,17 @@ check the header of the first file you receive.
 - `https://itunes.apple.com/search?term=...&country=us&entity=software&limit=200`: rank = position of the
   app's `trackId`.
 - `https://itunes.apple.com/lookup?id=<app id>&country=us`: `userRatingCount`, `averageUserRating`.
+
+## Public reviews feed (no account)
+
+`https://itunes.apple.com/<country>/rss/customerreviews/page=<1-10>/id=<app id>/sortby=mostrecent/json`: the 500
+most recent written reviews per storefront, with `im:rating` and `im:version`. Used by `reviews --store`.
+
+## App metadata (read-only)
+
+`GET /v1/apps/{id}/appInfos` then `GET /v1/appInfos/{id}/appInfoLocalizations` (`locale`, `name`, `subtitle`), and
+`GET /v1/apps/{id}/appStoreVersions` then `GET /v1/appStoreVersions/{id}/appStoreVersionLocalizations` (`locale`,
+`keywords`, `whatsNew`, `promotionalText`). Used by `keywords lint` and `release-notes`.
 
 ## Reviews
 

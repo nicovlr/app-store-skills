@@ -6,9 +6,11 @@ import datetime as dt
 import os
 import shutil
 import sys
+import time
 from typing import List
 
 from . import __version__, analysis, config, fetch, report
+from . import keywords as kw, launch, notes, referrers, reviews, wrapped
 from .client import APIError, Client, SigningError
 
 OK, WARN, FAIL, TODO = "OK  ", "WARN", "FAIL", "TODO"
@@ -193,6 +195,169 @@ def cmd_chart(cfg, args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- the other skills of the pack (read-only)
+
+def one_app(cfg, wanted):
+    apps = cfg.find_app(wanted)
+    if len(apps) != 1:
+        raise config.ConfigError("several apps configured: pass --app")
+    return apps[0]
+
+
+def cmd_referrers(cfg, args) -> int:
+    app = one_app(cfg, args.app)
+    d = report.AppData(cfg, app)
+    summary = d.referrers(args.days or 30)
+    if summary is None:
+        print("No Analytics download report on disk: run `fetch` first (needs the ONGOING Analytics Report request).")
+        return 1
+    cache_path = os.path.join(cfg.data_dir, "_lookup", "bundles.json")
+    missing = referrers.unresolved_bundles(summary, d.bundle_names)
+    if missing:
+        names = referrers.resolve_names(missing, dict(d.bundle_names), fetch.itunes)
+        fetch.write_json(cache_path, names)
+        d.bundle_names = names
+        summary = d.referrers(args.days or 30)
+    if args.json:
+        print(report.to_json(summary))
+    else:
+        print("\n".join(referrers.render(summary, absolute=not args.percent_only)))
+    return 0
+
+
+def cmd_wrapped(cfg, args) -> int:
+    app = one_app(cfg, args.app)
+    paths = wrapped.write(cfg, app, days=args.days or 30, absolute=args.absolute, lang=args.lang,
+                          out_dir=args.out, png=not args.no_png)
+    card = paths.pop("card")
+    if not card.get("end"):
+        print("No download data on disk yet: run `fetch` first.")
+        return 1
+    print(f"card: {paths['html']}")
+    print(f"svg:  {paths['svg']}")
+    if paths["png"]:
+        print(f"png:  {paths['png']} (1080x1350, {paths['png_method']})")
+    else:
+        print("png:  not rendered (no Chrome, Chromium, Edge or Brave found, and no Quick Look): open the HTML file "
+              "and press \"Save PNG\".")
+    shown = {"headline": card.get("headline"), "tiles": card.get("tiles"),
+             "sources": [{"label": s["label"], "share": round(s["share"], 3)} for s in card.get("sources", [])],
+             "period": [card.get("start"), card.get("end"), card.get("clock")]}
+    print(report.to_json(shown))
+    return 0
+
+
+def cmd_reviews(cfg, args) -> int:
+    if args.store:
+        countries = [c.strip().lower() for c in (args.country or "us").split(",") if c.strip()]
+        items = []
+        for country in countries:
+            items += reviews.public_reviews(args.store, country, lambda url: fetch.read_url_json(url), args.pages)
+        folder = fetch.ensure_dir(os.path.join(cfg.data_dir, "_public", "reviews"))
+        fetch.write_json(os.path.join(folder, f"{args.store}-{'-'.join(countries)}.json"), items)
+        title = f"Public reviews of app {args.store} ({', '.join(c.upper() for c in countries)})"
+        lines = reviews.render(title, items, args.max_rating, args.show)
+    else:
+        app = one_app(cfg, args.app)
+        items = None
+        try:
+            items = fetch.fetch_reviews(cfg, client_for(cfg, "default"), app, log=lambda _: None)
+        except (APIError, SigningError, config.ConfigError) as error:
+            print(f"(could not refresh reviews from App Store Connect: {error}; using the last fetched copy)")
+        if items is None:
+            items = fetch.read_json(os.path.join(cfg.app_dir(app.app_id), "reviews.json"))
+        if items is None:
+            print("No reviews on disk: run `fetch --only reviews` first.")
+            return 1
+        lines = reviews.render(f"Reviews of {app.label} (App Store Connect)", items, args.max_rating, args.show, own=True)
+    if args.json:
+        print(report.to_json(items))
+    else:
+        print("\n".join(lines))
+    return 0
+
+
+def cmd_keywords(cfg, args) -> int:
+    if args.action == "lint":
+        app = one_app(cfg, args.app)
+        data = kw.fetch_localizations(client_for(cfg, "default"), app.app_id)
+        fetch.write_json(os.path.join(fetch.ensure_dir(cfg.app_dir(app.app_id)), "localizations.json"), data)
+        results = [kw.lint_locale(loc, v["name"], v["subtitle"], v["keywords"]) for loc, v in sorted(data["locales"].items())]
+        if data["versions"]:
+            v = data["versions"][0]
+            print(f"Metadata of version {v['version']} ({v['state']}).\n")
+        print(report.to_json(results) if args.json else "\n".join(kw.render_lint(results)))
+        return 0
+    terms = [t for t in args.terms if t.strip()]
+    if not terms:
+        print("give one or more terms: keywords check \"photo cleaner\" \"swipe photos\" --country us,fr")
+        return 2
+    app_id = None
+    if cfg.apps:
+        try:
+            app_id = one_app(cfg, args.app).app_id
+        except config.ConfigError:
+            app_id = None
+    rows = []
+    for country in [c.strip().lower() for c in (args.country or "us").split(",") if c.strip()]:
+        for term in terms:
+            try:
+                rows.append(kw.check_term(term, country, app_id, fetch.itunes))
+            except Exception as error:   # network, quota
+                rows.append({"term": term, "country": country, "error": type(error).__name__})
+            time.sleep(cfg.itunes_delay)
+    print(report.to_json(rows) if args.json else "\n".join(kw.render_check(rows)))
+    return 0
+
+
+def cmd_release_notes(cfg, args) -> int:
+    if args.check:
+        results = notes.check(notes.load_notes(args.check), args.limit)
+        bad = 0
+        for r in results:
+            status = "ok" if not r["findings"] else "; ".join(r["findings"])
+            bad += bool(r["findings"])
+            print(f"{r['locale']:8} {r['characters']:5} chars  {status}")
+        return 1 if bad else 0
+    try:
+        log = notes.commits_since(args.repo, args.since)
+    except (RuntimeError, OSError) as error:
+        print(f"git: {error}")
+        log = {"repo": args.repo, "since": args.since or "?", "commits": []}
+    metadata = None
+    if cfg.apps and cfg.issuer_id and cfg.key_id:
+        try:
+            metadata = kw.fetch_localizations(client_for(cfg, "default"), one_app(cfg, args.app).app_id)
+        except (APIError, SigningError, config.ConfigError) as error:
+            print(f"(App Store metadata not read: {error})")
+    print("\n".join(notes.render_context(log, metadata)))
+    return 0
+
+
+def cmd_launch(cfg, args) -> int:
+    if args.action == "check":
+        with open(args.file, encoding="utf-8") as f:
+            posts = launch.check_posts(f.read(), args.limit)
+        for p in posts:
+            print(f"post {p['post']}: {p['length']}/{p['limit']} {'ok' if p['ok'] else 'TOO LONG'}")
+        return 0 if all(p["ok"] for p in posts) else 1
+    app_id, country, app = args.store, args.country or "us", None
+    if not app_id:
+        app = one_app(cfg, args.app)
+        app_id = app.app_id
+    info = launch.facts(app_id, country, fetch.itunes)
+    if not info:
+        print(f"app {app_id} not found in the {country.upper()} storefront")
+        return 1
+    if not args.absolute:
+        info.pop("rating_count", None)
+    out = {"store": info}
+    if app is not None:
+        out["audit_percentages"] = launch.audit_percentages(cfg, app)
+    print(report.to_json(out))
+    return 0
+
+
 # ---------------------------------------------------------------- writes
 
 def cmd_create_request(cfg, args) -> int:
@@ -265,6 +430,46 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("what", choices=["downloads", "usage"])
     s.add_argument("--app")
     s.add_argument("--days", type=int)
+    s = sub.add_parser("referrers", help="which apps and websites (AI assistants included) send you users")
+    s.add_argument("--app")
+    s.add_argument("--days", type=int)
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--percent-only", action="store_true", help="shares only, no counts")
+    s = sub.add_parser("wrapped", help="shareable card (HTML, SVG, PNG 1080x1350), percentages only by default")
+    s.add_argument("--app")
+    s.add_argument("--days", type=int)
+    s.add_argument("--lang", choices=sorted(wrapped.TEXT), default="en")
+    s.add_argument("--absolute", action="store_true", help="also show counts")
+    s.add_argument("--out", help="output folder (default: <data>/<app>/wrapped)")
+    s.add_argument("--no-png", action="store_true")
+    s = sub.add_parser("reviews", help="your reviews (reply status) or any app's public reviews, with complaint signals")
+    s.add_argument("--app")
+    s.add_argument("--store", help="public reviews of any app id (a competitor, or yours with versions)")
+    s.add_argument("--country", help="storefronts for --store, comma separated (default us)")
+    s.add_argument("--pages", type=int, default=10, help="pages of 50 per storefront for --store (max 10)")
+    s.add_argument("--max-rating", type=int, default=3)
+    s.add_argument("--show", type=int, default=40)
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("keywords", help="check terms in public search, or lint your keyword field per locale")
+    s.add_argument("action", choices=["check", "lint"])
+    s.add_argument("terms", nargs="*")
+    s.add_argument("--app")
+    s.add_argument("--country", help="storefronts, comma separated (default us)")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("release-notes", help="git changes and current What's New per locale, or check drafted notes")
+    s.add_argument("--repo", default=".")
+    s.add_argument("--since", help="tag, commit or YYYY-MM-DD (default: newest tag)")
+    s.add_argument("--app")
+    s.add_argument("--check", metavar="FILE", help="JSON {locale: text} or a file with '## <locale>' headings")
+    s.add_argument("--limit", type=int, default=notes.WHATS_NEW_LIMIT)
+    s = sub.add_parser("launch", help="facts for a launch post, or check post lengths the way X counts them")
+    s.add_argument("action", choices=["facts", "check"])
+    s.add_argument("file", nargs="?", help="for check: posts separated by lines with only ---")
+    s.add_argument("--app")
+    s.add_argument("--store", help="any app id (default: the configured app)")
+    s.add_argument("--country")
+    s.add_argument("--absolute", action="store_true", help="include the public rating count")
+    s.add_argument("--limit", type=int, default=launch.X_LIMIT)
     s = sub.add_parser("create-request", help="WRITE: create the ONGOING Analytics Report request (needs --yes)")
     s.add_argument("--app", required=True)
     s.add_argument("--yes", action="store_true")
@@ -281,8 +486,12 @@ def main(argv: List[str] = None) -> int:
     try:
         if args.command == "init":
             return cmd_init(args.config, args)
+        if args.command == "launch" and args.action == "check":
+            return cmd_launch(None, args)
         cfg = config.load(args.config)
         handler = {"setup": cmd_setup, "fetch": cmd_fetch, "report": cmd_report, "chart": cmd_chart,
+                   "referrers": cmd_referrers, "wrapped": cmd_wrapped, "reviews": cmd_reviews,
+                   "keywords": cmd_keywords, "release-notes": cmd_release_notes, "launch": cmd_launch,
                    "create-request": cmd_create_request, "reply": cmd_reply}[args.command]
         return handler(cfg, args)
     except config.ConfigError as error:

@@ -60,3 +60,15 @@ The usage window is the last `cohort_days` (default 30) non-provisional days.
 Position of the app in the first 200 results of the public search API for each configured keyword and storefront;
 ">200" = not in the top 200. "Move" compares with the previous snapshot (positive = moved up). Ratings: count and
 average per storefront from the public lookup API, with the change since the previous snapshot.
+
+## Who sends you users (`referrers`)
+
+| Line | Definition |
+|---|---|
+| First-time downloads per source type | App Downloads Standard, complete, last N UTC days (30 by default). |
+| Named referrer, first-time downloads | Sum of `Counts` of First-time download rows with that `Source Info` in App Downloads Detailed (latest file per date). A minimum: rows under 5 are dropped. |
+| Named referrer, product page views | Sum of `Counts` of `Page view` rows with that `Source Info` in Discovery and Engagement Detailed. |
+| AI assistant | The bundle id or domain is in the list of known assistants (ChatGPT, Claude, Gemini, Perplexity, Copilot, Grok, DeepSeek, Le Chat, Meta AI, Poe, Kimi, Manus, Character AI, Pi). Other bundle ids are named with the public lookup API. |
+| Share carrying a name | Named first-time downloads of a source type divided by that type's total in the Standard report (capped at 100 %). |
+| AI share (minimum) | Named AI first-time downloads divided by all first-time downloads. |
+| Share of named first-time downloads (`--percent-only`) | A named referrer's first-time downloads divided by all named first-time downloads, shown instead of counts. |

@@ -8,6 +8,7 @@ from collections import Counter
 from typing import List, Optional, Tuple
 
 from . import analysis as A
+from . import referrers as R
 from .fetch import ensure_dir, read_json
 
 SOURCE_HINT = {
@@ -71,6 +72,9 @@ class AppData:
         self.installs, _ = A.latest_by_date(os.path.join(base, "installs"), app.app_id)
         self.crashes, _ = A.latest_by_date(os.path.join(base, "crashes"), app.app_id)
         self.crash_folder = os.path.isdir(os.path.join(base, "crashes"))
+        self.downloads_detailed, _ = A.latest_by_date(os.path.join(base, "downloads-detailed"), app.app_id)
+        self.discovery_detailed, _ = A.latest_by_date(os.path.join(base, "discovery-detailed"), app.app_id)
+        self.bundle_names = read_json(os.path.join(cfg.data_dir, "_lookup", "bundles.json"), {}) or {}
         self.by_source = A.downloads_by_source(self.downloads)
         self.info = read_json(os.path.join(self.dir, "app.json"), {}) or {}
         self.reviews = read_json(os.path.join(self.dir, "reviews.json"))
@@ -83,6 +87,12 @@ class AppData:
             return []
         names = sorted(n for n in os.listdir(folder) if n.endswith(".json") and n[:4].isdigit())
         return [(n[:10], read_json(os.path.join(folder, n))) for n in names]
+
+    def referrers(self, days: int = 30, end: Optional[dt.date] = None) -> Optional[dict]:
+        if not self.by_source:
+            return None
+        return R.summarize(self.by_source, self.downloads_detailed, self.discovery_detailed,
+                           end or A.day(max(self.by_source)), days, self.bundle_names)
 
     @property
     def name(self) -> str:
@@ -359,6 +369,9 @@ def build(cfg, app, today: Optional[str] = None) -> str:
              "Analytics days are UTC, and both stop at yesterday.", ""]
     lines += section_sales(d, notes)
     lines += section_sources(d, usage, notes)
+    summary = d.referrers(30)
+    if summary and summary["named"]:
+        lines += R.render(summary)
     lines += section_usage(d, usage, notes)
     lines += section_ranks(d)
     lines += section_reviews(d)

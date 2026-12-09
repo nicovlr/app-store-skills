@@ -7,9 +7,9 @@
   "description": "Claude Code skills for indie app developers.",
   "plugins": [
     {
-      "name": "app-store-audit",
+      "name": "app-store-skills",
       "source": "./",
-      "description": "Audit your App Store downloads, traffic sources, retention, deletions, keyword ranks and reviews from official App Store Connect data. Local and read-only."
+      "description": "Seven skills on official App Store Connect data: audit, which AI sends you users, shareable Wrapped card, review replies, keywords, release notes, launch posts. Local and read-only."
     }
   ]
 }
