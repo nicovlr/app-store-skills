@@ -1,13 +1,12 @@
 # App Store Skills
 
-**Ask Claude where your iOS users come from. It might answer: ChatGPT.**
+**Ask Claude or Codex where your iOS users come from. It might answer: ChatGPT.**
 
 Seven free skills for Claude Code and Codex, for iOS and macOS developers, built on your own App Store Connect
 data. They run on your Mac, read-only, with nothing to install but the skills.
 
 <p align="center">
-  <a href="docs/images/hero.png"><img src="docs/images/hero.gif" width="900"
-     alt="Claude answers 'Where do my users come from?' for the app Swiped: 54 % of new users came from links in another app, named by Apple as ChatGPT; 42 % from App Store search; search users deleted the app within 7 days more often, 24 % vs 11 %, not significant yet. A chart shows the share of first-time downloads by source, 7-day rolling, with links in other apps around 52 to 58 %."></a>
+  <img src="docs/images/hero-skills.png" width="900" alt="Which AI sends you users? Seven skills for Claude Code and Codex, for iOS and macOS developers, from your own App Store Connect data: referrers, retention, deletions, keywords, reviews, and your App Store Wrapped. Local and read-only. Swiped, real data: 54 % of new users came from a link inside another app, and Apple names the app: ChatGPT.">
 </p>
 
 **It's Wrapped season.** Ask Claude or Codex for *"my App Store Wrapped 2026"*: a story to tap through, with
