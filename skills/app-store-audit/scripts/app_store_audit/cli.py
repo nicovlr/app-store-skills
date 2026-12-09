@@ -7,6 +7,8 @@ import os
 import shutil
 import sys
 import time
+import webbrowser
+from pathlib import Path
 from typing import List
 
 from . import __version__, analysis, config, fetch, report
@@ -225,6 +227,11 @@ def cmd_referrers(cfg, args) -> int:
     return 0
 
 
+def _sound(audio) -> str:
+    """What to say about a saved video's sound: with the music, or silent when the browser has no AAC encoder."""
+    return {"aac": " + AAC music", "none": ", silent: this browser cannot encode AAC"}.get(audio, "")
+
+
 def cmd_wrapped(cfg, args) -> int:
     app = one_app(cfg, args.app)
     period = args.period or ("week" if args.week else "month" if args.month else "year" if args.year else "days")
@@ -232,7 +239,7 @@ def cmd_wrapped(cfg, args) -> int:
         paths = wrapped.write(cfg, app, days=args.days or 30, absolute=args.absolute and not args.percent_only,
                               lang=args.lang, out_dir=args.out, png=not args.no_png, period=period, week=args.week,
                               month=args.month, year=args.year, with_story=args.story, video=not args.no_video,
-                              accent=args.accent)
+                              accent=args.accent, icon=args.icon)
     except ValueError as error:   # a malformed --week / --month
         print(f"wrapped: {error}")
         return 2
@@ -251,16 +258,16 @@ def cmd_wrapped(cfg, args) -> int:
         print("png:   not rendered (--no-png)")
     else:
         print("png:   not rendered (no Chrome, Chromium, Edge or Brave found, and no Quick Look): open the HTML page "
-              "and press \"Save PNG\".")
+              "and press \"Save image (PNG)\" at the end.")
     if paths["mp4"]:
-        print(f"video: {paths['mp4']} (1080x1350, H.264)")
+        print(f"video: {paths['mp4']} (1080x1350, H.264{_sound(paths.get('mp4_audio'))})")
     if paths["story"]:
         story = paths["story"]
         print(f"story: {story['html']} ({story['scenes']} scenes, 1080x1920)")
         for png in story["pngs"]:
             print(f"  {png}")
         if story["mp4"]:
-            print(f"  {story['mp4']} (video, H.264)")
+            print(f"  {story['mp4']} (video, H.264{_sound(story.get('mp4_audio'))})")
     if paths["export_error"]:
         print(f"(the browser could not save every file: {paths['export_error']}; the HTML pages can)")
     shown = {"period": {"kind": card.get("kind"), "start": card.get("start"), "end": card.get("end"),
@@ -270,6 +277,10 @@ def cmd_wrapped(cfg, args) -> int:
              "sources": [{"label": s["label"], "share": round(s["share"], 3)} for s in card.get("sources", [])],
              "sources_window": card.get("sources_window"), "return_window": card.get("return_window"),
              "notes": card.get("notes")}
+    if args.open:   # the story if there is one: the person taps through it, then saves the video from the page
+        page = paths["story"]["html"] if paths["story"] else paths["html"]
+        opened = webbrowser.open(Path(page).resolve().as_uri())
+        print(f"opened: {page}" if opened else f"open this page in a browser: {page}")
     print(report.to_json(shown))
     return 0
 
@@ -471,7 +482,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--week", help="ISO week, e.g. 2026-W48 (default: the last complete week)")
     s.add_argument("--month", help="e.g. 2026-11 (default: the last complete month)")
     s.add_argument("--year", type=int, help="e.g. 2026 (default: this year so far)")
-    s.add_argument("--story", action="store_true", help="also write the 3-5 scene story, 1080x1920")
+    s.add_argument("--story", action="store_true", help="also write the story (1080x1920, up to 9 scenes, about 50 s, with music): a page to tap through, and its MP4")
     s.add_argument("--lang", choices=sorted(wrapped.TEXT), default="en")
     s.add_argument("--absolute", action="store_true", help="also show counts")
     s.add_argument("--percent-only", action="store_true", help="percentages, indices and shares only (the default)")
@@ -479,6 +490,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--no-png", action="store_true", help="write the pages only (no browser)")
     s.add_argument("--no-video", action="store_true", help="skip the MP4 files")
     s.add_argument("--accent", help="accent colour as #RRGGBB (default #FF4B1F)")
+    s.add_argument("--icon", help="PNG or JPEG to show as the app icon (default: the App Store icon saved by fetch)")
+    s.add_argument("--open", action="store_true", help="open the story (else the card) in the default browser")
     s = sub.add_parser("reviews", help="your reviews (reply status) or any app's public reviews, with complaint signals")
     s.add_argument("--app")
     s.add_argument("--store", help="public reviews of any app id (a competitor, or yours with versions)")

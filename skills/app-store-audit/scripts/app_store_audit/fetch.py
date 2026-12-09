@@ -7,6 +7,7 @@ import datetime as dt
 import io
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -245,13 +246,60 @@ def itunes(path: str, params: dict, timeout: int = 60):
     return read_url_json("https://itunes.apple.com/" + path + "?" + urllib.parse.urlencode(params), timeout)
 
 
+ICON_HOST = re.compile(r"^https://[a-z0-9-]+\.mzstatic\.com/")
+ICON_LIMIT = 5_000_000
+
+
+def read_url_bytes(url: str, timeout: int = 60) -> bytes:
+    """GET an image from Apple's public image host (the App Store icon), at most ICON_LIMIT bytes."""
+    if not ICON_HOST.match(url):
+        raise ValueError("only Apple's image host (mzstatic.com) is read for the icon")
+    req = urllib.request.Request(url, headers={"User-Agent": "app-store-skills/0.4"})
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        return response.read(ICON_LIMIT + 1)
+
+
+def icon_url(artwork: str, size: int = 1024) -> str:
+    """The lookup gives the icon as .../512x512bb.jpg; Apple's image host serves any size, and PNG."""
+    return re.sub(r"/\d+x\d+bb\.(jpg|png)$", f"/{size}x{size}bb.png", artwork)
+
+
+def image_kind(data: bytes) -> Optional[str]:
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    return None
+
+
+def fetch_icon(cfg, app, artwork: str, get=read_url_bytes) -> Optional[str]:
+    """Save the App Store icon as <app dir>/icon.png (or .jpg) for the Wrapped. None when it cannot be read."""
+    for url in dict.fromkeys([icon_url(artwork), artwork]):
+        try:
+            data = get(url)
+        except Exception:   # network, wrong host: try the next size, then give up quietly
+            continue
+        kind = image_kind(data)
+        if kind and len(data) <= ICON_LIMIT:
+            folder = cfg.app_dir(app.app_id)
+            path = os.path.join(folder, "icon." + kind)
+            write_atomic(path, data)
+            other = os.path.join(folder, "icon." + ("jpg" if kind == "png" else "png"))
+            if os.path.exists(other):
+                os.remove(other)
+            return path
+    return None
+
+
 def rank_of(app_id: str, results: List[dict]) -> Optional[int]:
     ids = [str(r.get("trackId")) for r in results]
     return ids.index(str(app_id)) + 1 if str(app_id) in ids else None
 
 
-def fetch_ranks(cfg, app, log: Log = print, today: Optional[str] = None, sleep=time.sleep, get=itunes) -> dict:
-    """Keyword positions (top 200 of the public search, per storefront) and rating counts per storefront."""
+def fetch_ranks(cfg, app, log: Log = print, today: Optional[str] = None, sleep=time.sleep, get=itunes,
+                get_bytes=read_url_bytes) -> dict:
+    """Keyword positions (top 200 of the public search, per storefront), rating counts per storefront, and the
+    App Store icon (for the Wrapped)."""
     from .config import DEFAULT_RATING_STOREFRONTS
     today = today or dt.date.today().isoformat()
     out = {"date": today, "keywords": {}, "ratings": {}}
@@ -272,9 +320,14 @@ def fetch_ranks(cfg, app, log: Log = print, today: Optional[str] = None, sleep=t
                 out["released"] = min(out.get("released") or "9999", result["releaseDate"][:10])
             if result.get("userRatingCount"):
                 out["ratings"][country] = [result["userRatingCount"], round(result.get("averageUserRating") or 0, 2)]
+            out["artwork"] = out.get("artwork") or result.get("artworkUrl512") or result.get("artworkUrl100")
         except Exception:
             pass
         sleep(cfg.itunes_delay)
+    if not out.get("artwork"):
+        out.pop("artwork", None)
+    elif not fetch_icon(cfg, app, out["artwork"], get_bytes):
+        log("ranks: the App Store icon could not be saved (the Wrapped shows the app name only)")
     write_json(os.path.join(ensure_dir(os.path.join(cfg.app_dir(app.app_id), "ranks")), today + ".json"), out)
     ranked = sum(1 for v in out["keywords"].values() if isinstance(v, int))
     log(f"ranks: in the top 200 for {ranked}/{len(out['keywords'])} tracked keyword(s); "

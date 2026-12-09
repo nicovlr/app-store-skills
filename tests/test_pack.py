@@ -89,20 +89,28 @@ def assert_percent_only(test, svg_text):
             test.assertTrue("%" in t or re.search(r"(20\d\d|DAYS|JOURS|days|jours|day|WEEK|SEMAINE|Week|Semaine|J7|=)", t), t)
 
 
+FILM_WORDS = re.compile(r"(countries|pays|months|mois|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|janv|févr|"
+                        r"mars|avr|mai|juin|juil|août|sept|oct|nov|déc)")
+
+
 def assert_film_percent_only(test, data):
-    """The same rule for an animated film: every text is checked, and every number it counts up to is a %."""
+    """The same rule for an animated film: every text is checked, and every number it counts up to is a share, a
+    duration, a search position, a multiple of an average day or a rating; a text may also count countries or
+    months and name a day."""
     def walk(node, key=""):
         if isinstance(node, dict):
-            if "num" in node:
-                test.assertEqual(node.get("suffix"), "%", node)
+            if "num" in node:                       # never a volume
+                test.assertTrue(node.get("suffix") in ("%", "\u202fmin", "\u202fs", "×") or node.get("prefix") == "#"
+                                or (node.get("decimals") == 1 and node["num"] <= 5), node)
             for k, v in node.items():
                 if k != "ui":                       # button labels such as "Save video (MP4)"
                     walk(v, k)
         elif isinstance(node, list):
             for v in node:
                 walk(v, key)
-        elif isinstance(node, str) and key not in ("accent", "repo", "file", "film", "lang"):
-            assert_percent_only(test, f">{node}</t")
+        elif isinstance(node, str) and key not in ("accent", "repo", "file", "film", "lang", "icon", "date"):
+            if not FILM_WORDS.search(node):
+                assert_percent_only(test, f">{node}</t")
     walk(data)
 
 
@@ -140,7 +148,10 @@ class WrappedTest(unittest.TestCase):
         self.assertTrue(os.path.exists(paths["html"]) and paths["html"].endswith("wrapped-last3-2026-01-07-fr.html"))
         with open(paths["html"], encoding="utf-8") as f:
             page = f.read()
-        self.assertIn("Enregistrer le PNG", page)
+        self.assertIn("Enregistrer l'image", page.replace("&#x27;", "'"))
+        self.assertIn("Touchez pour commencer", page)          # the start screen: a tap lets the music play
+        self.assertNotIn("http://", page.replace("http://www.w3.org", ""))      # nothing loaded from the network
+        self.assertNotIn("https://", page)
         self.assertIn("D'où viennent", page)
         self.assertIn('<canvas id="film" width="1080" height="1350">', page)
         self.assertIn("function encode(", page)            # the page can make the MP4 itself
@@ -189,15 +200,32 @@ class WrappedTest(unittest.TestCase):
         self.cfg.vendor_number = ""
         card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="month", lang="en")
         film = motion.film_data(card, "story")
-        self.assertTrue(3 <= motion.scene_count(film) <= 5, motion.scene_count(film))
+        self.assertEqual(motion.scene_count(film), len(film["scenes"]))
+        self.assertEqual([s["name"] for s in film["scenes"]][::len(film["scenes"]) - 1], ["open", "finale"])
+        self.assertEqual(motion.film_data(card, "card")["scenes"], [{"name": "card", "dur": 6.5}])
+        self.assertFalse(film["accent_set"])
+        self.assertTrue(motion.film_data(card, "story", "#00aa55")["accent_set"])
         self.assertEqual((film["width"], film["height"]), (1080, 1920))
         self.assertEqual(film["intro"]["big"], "Jan 2026")
         self.assertEqual(film["folio"]["right"], "APP STORE WRAPPED JANUARY 2026")
         self.assertEqual(film["repo"], wrapped.REPO)
         assert_film_percent_only(self, film)
         assert_film_percent_only(self, motion.film_data(card, "card"))
+        self.assertIsNone(film["icon"])                       # no icon fetched yet
+        icon = os.path.join(self.tmp, "icon.png")
+        with open(icon, "wb") as f:
+            f.write(b"\x89PNG\r\n\x1a\n" + b"\0" * 24)
+        self.assertTrue(motion.film_data(dict(card, icon=icon), "card")["icon"].startswith("data:image/png;base64,"))
+        with open(icon, "wb") as f:
+            f.write(b"<svg/>")                                # not a PNG or JPEG: left out
+        self.assertIsNone(motion.icon_data_url(icon))
         page = motion.page(card, film)
-        self.assertEqual(page.count("<span><i></i></span>"), motion.scene_count(film))
+        # one bar per scene, and one more for the share slide that follows the finale
+        self.assertEqual(page.count("<span><i></i></span>"), motion.scene_count(film) + 1)
+        for control in ('id="prev"', 'id="next"', 'id="play"', 'id="mute"', 'class="pill"', '<body class="story">'):
+            self.assertIn(control, page)                       # round controls around and on the story
+        self.assertIn('aria-label="Next"', page)
+        self.assertIn('<body class="card">', motion.page(card, motion.film_data(card, "card")))
         self.assertNotIn("</script><", page.split('id="wrapped-data">')[1].split("</script>")[0] + "x")
         out = os.path.join(self.tmp, "story")
         paths = wrapped.write(self.cfg, self.cfg.apps[0], period="month", out_dir=out, png=False, with_story=True)
@@ -220,6 +248,190 @@ class WrappedTest(unittest.TestCase):
         self.assertIsNone(film["growth"])                   # two days of data: too short for a curve
         assert_film_percent_only(self, film)
 
+    def test_facts(self):
+        monday = dt.date(2026, 1, 5)
+        weeks = [monday + dt.timedelta(days=i) for i in range(35)]          # five of every weekday
+        flat = {x.isoformat(): 10 for x in weeks}
+        self.assertIsNone(wrapped.best_weekday(flat, weeks))                # an even split has no best day
+        sundays = dict(flat, **{x.isoformat(): 30 for x in weeks if x.weekday() == 6})
+        day, share = wrapped.best_weekday(sundays, weeks)
+        self.assertEqual(day, 6)
+        self.assertAlmostEqual(share, 30 / 90)
+        self.assertIsNone(wrapped.best_weekday(sundays, weeks[:21]))         # three Sundays are not enough
+        extra = weeks + [weeks[-1] + dt.timedelta(days=1)]                  # a sixth Monday, same daily level
+        self.assertIsNone(wrapped.best_weekday(dict(flat, **{extra[-1].isoformat(): 10}), extra))
+
+        def row(version, n, kind="First-time download"):
+            return {"Download Type": kind, "Platform Version": version, "Counts": str(n)}
+        rows = [row("iOS 27.1", 40), row("iOS 26.5", 50), row("iOS 28.0", 2), row("iPadOS 27.1", 8),
+                row("iOS 28.0", 90, "Redownload")]
+        name, share = wrapped.newest_os(rows)
+        self.assertEqual(name, "iOS 27")                                     # iOS 28 is 2 of 92: a beta, skipped
+        self.assertAlmostEqual(share, 40 / 92)
+        self.assertIsNone(wrapped.newest_os([row("Unknown", 5)]))
+
+        self.assertEqual(wrapped.best_rank({"us:a": 12, "fr:c": 3, "de:b": 3, "us:d": "error: URLError",
+                                            "gb:e": None}), (3, "b", "DE"))
+        self.assertIsNone(wrapped.best_rank({"us:a": 12}))
+        self.assertEqual((wrapped.fmt_duration(17.1), wrapped.fmt_duration(0.75)), ("17 min", "45 s"))
+
+        self.assertEqual(motion.fact_counter("17 min"),
+                         {"num": 17.0, "prefix": "", "suffix": "\u202fmin", "decimals": 0})
+        self.assertEqual(motion.fact_counter("#3")["prefix"], "#")
+        self.assertEqual(motion.fact_counter("21 %")["suffix"], "%")
+        card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="month", lang="en")
+        card["facts"] = {"rank": {"value": "#3", "text": "in search", "label": "Search rank", "term": "fotos",
+                                  "country": "DE"},
+                         "weekday": {"value": "21 %", "text": "on a Sunday", "label": "Best day", "day": 6}}
+        film = motion.film_data(card, "story")
+        self.assertEqual([f["key"] for f in film["facts"]], ["rank"])      # the weekday is no longer told
+        self.assertEqual(film["facts"][0]["term"], "fotos")
+        names = [s["name"] for s in film["scenes"]]
+        self.assertIn("rank", names)
+        self.assertNotIn("weekday", names)
+        assert_film_percent_only(self, film)
+
+    def test_story_facts(self):
+        """The takeoff, the biggest day, the rating, the quote and the personality, from synthetic numbers."""
+        days = A.days_between(dt.date(2026, 3, 31), dt.date(2026, 12, 7))
+        series = {x.isoformat(): 1 for x in days if x.month < 11}            # seven quiet months
+        series.update({x.isoformat(): 40 for x in days if x.month == 11})   # then November
+        series.update({x.isoformat(): 60 for x in days if x.month == 12})   # and a faster December
+        series["2026-11-22"] = 400
+        months = wrapped.month_shares(series, days)
+        self.assertEqual([(m["month"], m["days"], m["whole"]) for m in months[:2]], [(3, 1, False), (4, 30, True)])
+        self.assertAlmostEqual(sum(m["share"] for m in months), 1.0)
+        up = wrapped.takeoff(months)
+        total = sum(series.values())
+        self.assertEqual((up["month"]["month"], up["quiet"]), (11, 7))      # March has 1 day: not a quiet month
+        self.assertAlmostEqual(up["month"]["share"], (29 * 40 + 400) / total)
+        fast = wrapped.faster(months, up["month"])
+        self.assertEqual((fast["month"], fast["days"]), (12, 7))
+        self.assertAlmostEqual(fast["share"], 7 * 60 / total)
+        self.assertIsNone(wrapped.faster(months[:-1], up["month"]))        # November is the last month, and whole
+        steady = {x.isoformat(): 5 for x in days}
+        self.assertIsNone(wrapped.takeoff(wrapped.month_shares(steady, days)))
+        loud = dict(series, **{x.isoformat(): 30 for x in days if x.month == 5})   # a busy May: no quiet start
+        self.assertIsNone(wrapped.takeoff(wrapped.month_shares(loud, days)))
+
+        day, share, times = wrapped.biggest_day(series, days)
+        self.assertEqual(day, dt.date(2026, 11, 22))
+        self.assertAlmostEqual(share, 400 / total)
+        self.assertAlmostEqual(times, 400 / total * len(days))
+        self.assertIsNone(wrapped.biggest_day(steady, days))               # no day stands out
+        self.assertIsNone(wrapped.biggest_day(series, days[:10]))          # too short a period
+
+        average, count, stores = wrapped.store_rating({"fr": [7, 4.86], "us": [5, 5], "de": [0, 0], "it": "x"})
+        self.assertAlmostEqual(average, (7 * 4.86 + 5 * 5) / 12)
+        self.assertEqual((count, stores), (12, 2))
+        self.assertIsNone(wrapped.store_rating({"us": [4, 5]}))             # too few ratings
+        self.assertIsNone(wrapped.store_rating({"us": [40, 3.6]}))          # nothing to boast about
+
+        def review(title, territory="USA", rating=5, date="2026-11-20"):
+            return {"title": title, "territory": territory, "rating": rating, "date": date, "body": ""}
+        reviews = [review("Great"), review("Light, quick and handy", "FRA"), review("Gostei bastante disso", "BRA"),
+                   review("LOVE THIS APP SO MUCH"), review("Not for me at all", rating=2),
+                   review("Love it so much, thanks", date="2025-01-02")]
+        start, end = dt.date(2026, 3, 31), dt.date(2026, 12, 7)
+        self.assertEqual(wrapped.pick_quote(reviews, start, end, "en"),
+                         {"text": "Light, quick and handy", "country": "FR"})
+        self.assertEqual(wrapped.pick_quote(reviews + [review("Trier mes photos enfin", "FRA", date="2026-12-01")],
+                                            start, end, "fr")["text"], "Trier mes photos enfin")
+        self.assertIsNone(wrapped.pick_quote(reviews[:1] + reviews[3:], start, end, "en"))
+
+        t = wrapped.TEXT["en"]
+        facts = {"takeoff": {"quiet": 7, "value": "69 %", "month": "November"},
+                 "world": {"count": 74, "top": [{"share": 0.2, "value": "20 %"}]},
+                 "day_one": {"minutes": 17.0, "value": "17 min"}}
+        found = wrapped.traits(facts, {"kind": "referrer", "name": "ChatGPT"}, {"App Store search": 0.1}, months, t)
+        self.assertEqual([k for k, _ in found], ["rocket", "ai_pick", "globetrotter", "magnet"])
+        self.assertEqual(found[1][1], "ChatGPT sends you more users than any other app.")
+        crowded = {"world": {"count": 74, "top": [{"share": 0.4, "value": "40 %"}]},
+                   "day_one": {"minutes": 4.0, "value": "4 min"}}
+        self.assertEqual(wrapped.traits(crowded, {"kind": "change"}, {"App Store search": 0.1}, months, t), [])
+        even = wrapped.month_shares(steady, days)
+        self.assertEqual([k for k, _ in wrapped.traits({}, None, {"App Store search": 0.6}, even, t)],
+                         ["search", "steady"])
+        # the showcase, word of mouth and the local hero; links from an AI make the AI's pick instead
+        local = {"world": {"count": 6, "top": [{"code": "FR", "share": 0.62, "value": "62 %"}]}}
+        shares = {"App Store browse": 0.35, "App referrer": 0.3, "Web referrer": 0.15}
+        found = wrapped.traits(local, None, shares, months, t)
+        self.assertEqual([k for k, _ in found], ["showcase", "word_of_mouth", "local_hero"])
+        self.assertEqual([w for _, w in found], ["35 % found you while browsing the App Store.",
+                                                 "45 % arrived through a shared link.",
+                                                 "{country}: 62 % of your users."])
+        ai = wrapped.traits({}, {"kind": "referrer", "name": "ChatGPT"}, shares, months, t)
+        self.assertEqual([k for k, _ in ai], ["ai_pick", "showcase"])
+        # the newcomer only when nothing else fits
+        fr = wrapped.TEXT["fr"]
+        self.assertEqual(wrapped.traits({}, None, {}, months, fr, "2026-03-31", "fr"),
+                         [("newcomer", "Lancée le 31 mars 2026.")])
+        self.assertEqual(wrapped.traits({"world": {"count": 74, "top": [{"share": 0.4, "value": "40 %"}]}}, None, {},
+                                        months, t, "2026-03-31")[0][1], "Launched on Mar 31, 2026, already in 74 countries.")
+        self.assertNotIn("newcomer", [k for k, _ in wrapped.traits(facts, None, {}, months, t, "2026-03-31")])
+        self.assertEqual(wrapped.traits({}, None, {}, months, t), [])
+
+        self.assertEqual(motion.fact_counter("14×"), {"num": 14.0, "prefix": "", "suffix": "×", "decimals": 0})
+        self.assertEqual(motion.fact_counter("4,9"),
+                         {"num": 4.9, "prefix": "", "suffix": "", "decimals": 1, "point": ","})
+
+    def test_persona_and_poster(self):
+        card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="month", lang="fr")
+        card["headline"] = {"value": "54 %", "text": "x", "kind": "referrer", "name": "ChatGPT", "label": "x"}
+        card["sources"] = [{"key": "referrer", "label": "x", "share": 0.54}, {"key": "search", "label": "x",
+                                                                               "share": 0.3}]
+        card["facts"] = {
+            "takeoff": {"value": "69 %", "month": "novembre", "quiet": 7, "head": "7 mois calmes. Puis novembre.",
+                        "text": "x", "label": "Le décollage", "months": [], "then": ""},
+            "world": {"count": 74, "text": "Téléchargée dans 74 pays.", "label": "x",
+                      "top": [{"code": "FR", "share": 0.2, "value": "20 %"}]},
+            "rating": {"value": "4,9", "stars": 4.957, "text": "de moyenne, dans 8 pays.", "label": "x",
+                       "quote": {"text": "Light, quick and handy", "country": "FR"}},
+            "day_one": {"value": "17 min", "minutes": 17.0, "text": "x", "label": "x"},
+            "persona": {"key": "rocket", "name": "La Fusée", "why": "7 mois calmes, puis 69 % en novembre.",
+                        "label": "x", "also": ["Le Chouchou des IA"]}}
+        film = motion.film_data(card, "story")
+        p = film["poster"]
+        self.assertEqual(p["title"], "Demo App en " + motion.big_label(card, wrapped.TEXT["fr"]))
+        self.assertEqual(p["persona"]["name"], "La Fusée")
+        self.assertEqual(p["countries"]["codes"], ["FR"])
+        self.assertEqual(p["sources"]["items"], ["Autres apps (ChatGPT)", "Recherche"])
+        self.assertEqual([x["value"].get("num") for x in p["stats"]], [69.0, 54.0, 17.0, 4.9])
+        self.assertEqual([x["star"] for x in p["stats"]], [False, False, False, True])
+        names = [s["name"] for s in film["scenes"]]
+        self.assertIn("takeoff", names)
+        self.assertNotIn("month", names)                                  # the takeoff tells the year instead
+        assert_film_percent_only(self, film)
+
+    def test_timeline(self):
+        """The story's scenes: on the 120 BPM grid, in play order, the most interesting first within the budget."""
+        everything = {name: True for name in motion.KEEP if name not in ("month", "rank")}
+        full = motion.timeline(everything)
+        self.assertEqual([s["name"] for s in full], [n for n in motion.PLAY if n not in ("month", "rank")])
+        total = sum(s["dur"] for s in full)
+        self.assertTrue(40 <= total <= 50, total)                     # slow enough to read every scene
+        for seconds in motion.SCENE_SECONDS.values():
+            self.assertEqual(seconds % motion.BEAT, 0)                    # every cut falls on a beat
+        self.assertEqual(motion.timeline({}), [{"name": "open", "dur": 5.0}, {"name": "finale", "dur": 10.0}])
+        self.assertEqual([s["name"] for s in motion.timeline({"rank": True, "headline": True})],
+                         ["open", "headline", "rank", "finale"])
+        budget, motion.BUDGET = motion.BUDGET, 30.0                       # room for three scenes: the first of KEEP
+        try:
+            self.assertEqual([s["name"] for s in motion.timeline(everything)],
+                             ["open", "takeoff", "headline", "persona", "finale"])
+        finally:
+            motion.BUDGET = budget
+        card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="month", lang="en")
+        card["headline"] = {"value": "54 %", "text": "of new users", "kind": "referrer", "name": "ChatGPT",
+                            "label": "Top referrer"}
+        card["sources"] = [{"key": "referrer", "label": "Links in other apps", "share": 0.54}]
+        film = motion.film_data(card, "story")
+        self.assertEqual((film["pace"], motion.film_data(card, "card")["pace"]), (1.5, 1.0))
+        self.assertEqual(film["headline"]["tease"], wrapped.TEXT["en"]["story_sources"])
+        self.assertTrue(film["headline"]["window"])                       # the dates the share covers
+        card["headline"]["kind"] = "change"
+        self.assertEqual(motion.film_data(card, "story")["headline"]["tease"], "")
+
     def test_counter_and_ticks(self):
         self.assertEqual(motion.counter("54 %"), {"num": 54.0, "prefix": "", "suffix": "%", "decimals": 0})
         self.assertEqual(motion.counter("+1434 %")["prefix"], "+")
@@ -241,6 +453,7 @@ class WrappedTest(unittest.TestCase):
             for job in jobs:
                 job["made_pngs"] = job["pngs"]
                 job["made_mp4"] = job["mp4"] if video else None
+                job["audio"] = "aac" if video else None
             return {"error": None}
         out = os.path.join(self.tmp, "browser")
         paths = wrapped.write(self.cfg, self.cfg.apps[0], period="month", out_dir=out, with_story=True,
@@ -249,6 +462,7 @@ class WrappedTest(unittest.TestCase):
         self.assertTrue(paths["mp4"].endswith("wrapped-2026-01.mp4"))
         self.assertEqual(len(paths["story"]["pngs"]), paths["story"]["scenes"])
         self.assertTrue(paths["story"]["mp4"].endswith("-story.mp4"))
+        self.assertEqual((paths["mp4_audio"], paths["story"]["mp4_audio"]), ("aac", "aac"))
         with open(paths["html"], encoding="utf-8") as f:
             self.assertIn('"accent": "#00AA55"', f.read())
         paths = wrapped.write(self.cfg, self.cfg.apps[0], period="month", out_dir=out, video=False,

@@ -15,6 +15,7 @@ from app_store_audit import client, config, fetch, report
 from app_store_audit.cli import main
 
 APP = "1234567890"
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 24     # enough of a PNG for the type check
 
 
 def make_config(data_dir, **extra):
@@ -199,8 +200,68 @@ class FetchHelpersTest(unittest.TestCase):
         self.assertEqual(out["keywords"], {"us:demo": 3})
         self.assertEqual(out["ratings"], {"us": [7, 4.71]})
         self.assertEqual(out["released"], "2025-06-02")
+        self.assertNotIn("artwork", out)                     # no icon in the lookup: nothing saved, no key
         self.assertEqual(report.AppData(cfg, cfg.apps[0]).released, "2025-06-02")
+        self.assertIsNone(report.AppData(cfg, cfg.apps[0]).icon)
         self.assertTrue(os.path.exists(os.path.join(cfg.app_dir(APP), "ranks", "2026-01-21.json")))
+        shutil.rmtree(tmp)
+
+    def test_icon(self):
+        tmp = tempfile.mkdtemp()
+        cfg = config.load(make_config(tmp, itunes_delay=0), env={})
+        art = "https://is1-ssl.mzstatic.com/image/thumb/Purple/v4/ab/AppIcon/512x512bb.jpg"
+        self.assertEqual(fetch.icon_url(art), art.replace("512x512bb.jpg", "1024x1024bb.png"))
+        self.assertEqual(fetch.image_kind(PNG), "png")
+        self.assertEqual(fetch.image_kind(b"\xff\xd8\xff\xe0rest"), "jpg")
+        self.assertIsNone(fetch.image_kind(b"<html>"))
+        with self.assertRaises(ValueError):
+            fetch.read_url_bytes("https://example.com/icon.png")
+        asked = []
+
+        def lookup(path, params):
+            return {"results": [{"artworkUrl512": art}]} if path == "lookup" else {"results": []}
+
+        def image(url):
+            asked.append(url)
+            return PNG
+
+        out = fetch.fetch_ranks(cfg, cfg.apps[0], log=lambda s: None, today="2026-01-21", sleep=lambda s: None,
+                                get=lookup, get_bytes=image)
+        self.assertEqual(out["artwork"], art)
+        self.assertEqual(asked, [fetch.icon_url(art)])         # the 1024 px PNG first
+        icon = os.path.join(cfg.app_dir(APP), "icon.png")
+        self.assertEqual(report.AppData(cfg, cfg.apps[0]).icon, icon)
+        self.assertEqual(oct(os.stat(icon).st_mode & 0o777), "0o600")
+
+        def png_refused(url):                                  # 1024 px refused: the 512 px JPEG replaces the PNG
+            if url.endswith(".png"):
+                raise OSError("404")
+            return b"\xff\xd8\xff\xe0jpeg"
+
+        self.assertTrue(fetch.fetch_icon(cfg, cfg.apps[0], art, png_refused).endswith("icon.jpg"))
+        self.assertFalse(os.path.exists(icon))
+        self.assertIsNone(fetch.fetch_icon(cfg, cfg.apps[0], art, lambda url: b"<html>"))
+        shutil.rmtree(tmp)
+
+
+class OpenWrappedTest(unittest.TestCase):
+    def test_open_shows_the_story_in_the_browser(self):
+        from unittest import mock
+        tmp = tempfile.mkdtemp()
+        path = make_config(tmp)
+        cfg = config.load(path, env={})
+        shutil.copytree(os.path.join(FIXTURES, "sales"), cfg.sales_dir())
+        shutil.copytree(os.path.join(FIXTURES, "analytics"), os.path.join(cfg.app_dir(APP), "analytics"))
+        folder = os.path.join(tmp, "w")
+        out = io.StringIO()
+        with mock.patch("webbrowser.open", return_value=True) as opened, redirect_stdout(out):
+            self.assertEqual(main(["wrapped", "--config", path, "--no-png", "--year", "2026", "--story", "--open",
+                                   "--out", folder]), 0)
+            self.assertEqual(main(["wrapped", "--config", path, "--no-png", "--year", "2026", "--out", folder]), 0)
+        self.assertEqual(opened.call_count, 1)                    # only with --open
+        url = opened.call_args[0][0]
+        self.assertTrue(url.startswith("file://") and url.endswith("wrapped-2026-story.html"), url)
+        self.assertIn("opened: ", out.getvalue())
         shutil.rmtree(tmp)
 
 

@@ -83,6 +83,9 @@ class AppData:
         # first release date, from the public lookup saved with the ranks (None until `fetch` has run)
         self.released = next((snap.get("released") for _, snap in reversed(self.ranks)
                               if isinstance(snap, dict) and snap.get("released")), None)
+        # the App Store icon, saved by `fetch` with the ranks (None until then)
+        self.icon = next((p for p in (os.path.join(self.dir, "icon.png"), os.path.join(self.dir, "icon.jpg"))
+                          if os.path.exists(p)), None)
 
     def _snapshots(self) -> List[Tuple[str, dict]]:
         folder = os.path.join(self.dir, "ranks")
