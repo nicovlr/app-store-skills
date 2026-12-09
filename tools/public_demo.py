@@ -39,8 +39,8 @@ def redact(card: dict) -> dict:
 
 def head(card: dict) -> str:
     title = f"{card['app']}'s App Store Wrapped {card.get('year') or ''}".strip()
-    text = ("Tap through a real App Store Wrapped, made by Claude from the app's own App Store Connect data, "
-            "in percentages only. Make yours from github.com/nicovlr/app-store-wrapped.")
+    text = ("Tap through a real App Store Wrapped, made by the App Store Wrapped skill for Claude Code and Codex "
+            "from the app's own App Store Connect data, in percentages only. Make yours.")
     tags = [
         f'<meta name="description" content="{html.escape(text)}">',
         f'<link rel="canonical" href="{SITE}demo/">',
@@ -75,11 +75,11 @@ def main(argv: list) -> int:
     card["year"] = args.year
     page = MO.page(card, MO.film_data(card, "story"))
     page = page.replace("</title>", "</title>\n" + head(card), 1)
-    link = f'<a class="make" href="{REPO}">Make yours on GitHub →</a>'
+    link = f'<a class="make" href="{REPO}">Make yours: get the skill →</a>'
     page = page.replace('<div class="stage">', link + '\n<div class="stage">', 1)
     page = page.replace('<p class="status" id="status"></p>',
                         f'<p class="status" id="status"></p><a class="make-final" href="{REPO}">'
-                        'Make yours: github.com/nicovlr/app-store-wrapped →</a>', 1)
+                        'Make yours with the skill for Claude Code and Codex →</a>', 1)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(page)

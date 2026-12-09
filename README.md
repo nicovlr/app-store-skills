@@ -2,8 +2,8 @@
 
 **Ask Claude where your iOS users come from. It might answer: ChatGPT.**
 
-Seven free skills for iOS and macOS developers, built on your own App Store Connect data.
-They run on your Mac, read-only, with nothing to install but the skills.
+Seven free skills for Claude Code and Codex, for iOS and macOS developers, built on your own App Store Connect
+data. They run on your Mac, read-only, with nothing to install but the skills.
 
 <p align="center">
   <a href="docs/images/hero.png"><img src="docs/images/hero.gif" width="900"

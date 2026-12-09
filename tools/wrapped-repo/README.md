@@ -1,7 +1,8 @@
 # App Store Wrapped
 
-**Your year on the App Store, as a story you can post.** Claude or Codex builds it from your own App Store
-Connect data, in percentages only, so no download count leaks.
+**The App Store Wrapped skill for Claude Code and Codex.** Ask your agent for *"my App Store Wrapped 2026"*: it
+turns your own App Store Connect data into a story you can post, in percentages only, so no download count
+leaks.
 
 **[▶ Tap through a real one](https://nicovlr.github.io/app-store-wrapped/demo/)**: Swiped's Wrapped 2026, with music.
 

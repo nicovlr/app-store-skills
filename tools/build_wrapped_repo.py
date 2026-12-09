@@ -30,9 +30,9 @@ COPIED = ("install.sh", "LICENSE", ".gitignore")
 IMAGES = ("story.gif", "card.gif", "social.png")
 SITE = ("index.html", "llms.txt")
 SKIP = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store")
-DESCRIPTION = ("App Store Wrapped for iOS and macOS developers: Claude turns your own App Store Connect data "
-               "into an animated card and story (MP4 and PNG) for a week, a month, a year or since launch, "
-               "in percentages only. Local, read-only, Python standard library only.")
+DESCRIPTION = ("The App Store Wrapped skill for Claude Code and Codex: your own App Store Connect data as a story "
+               "to tap through with music, and MP4 and PNG files to post, for a week, a month, a year or since "
+               "launch, in percentages only. Local, read-only, Python standard library only.")
 
 
 def version() -> str:
