@@ -8,3 +8,5 @@ only code; the other skills call its `audit.py`. Users install all folders toget
 - Never commit real data: no `.p8`, config, downloaded report, real count, id or review text. Fixtures are synthetic.
 - Every change to a computed number comes with a test. Run `python3 -m unittest` from the repository root.
 - Keep each SKILL.md short; details go to `skills/app-store-audit/references/`.
+- github.com/nicovlr/app-store-wrapped is built from this repository (`tools/build_wrapped_repo.py`, its README in
+  `tools/wrapped-repo/`). Never edit it by hand: change this one, build into a clone of it, commit there.

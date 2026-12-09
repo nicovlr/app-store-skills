@@ -28,7 +28,8 @@ Run commands as `python3 -I "${CLAUDE_SKILL_DIR}/../app-store-audit/scripts/audi
    Without an explicit date, week and month mean the last complete one, year means this year so far.
 2. Ask once, unless the user already said: percentages only (the default, safe to post) or with counts
    (`--absolute`)? Never add counts on your own.
-3. `fetch`. For a year or "since launch" card, add `--only sales,ranks --sales-days 365` the first time:
+3. `fetch` (no configuration yet: do the app-store-audit skill's setup first, its step 1). For a year or
+   "since launch" card, add `--only sales,ranks --sales-days 365` the first time:
    Sales reports go back 365 days but the default config keeps 90, and `ranks` saves the app's public release
    date (so the card can say "since launch" instead of "data since <date>").
 4. `wrapped` with the period options, plus as needed `--story` (3 to 5 scenes, 1080x1920, about 25 s),

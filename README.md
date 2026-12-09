@@ -12,7 +12,8 @@ They run on your Mac, read-only, with nothing to install but the skills.
 
 **It's Wrapped season.** Ask Claude for *"my App Store Wrapped 2026"*: an animated card and story (MP4 and
 PNG, ready for X or Instagram) built from your own App Store Connect data, in percentages,
-[like this one](#a-real-example-swiped).
+[like this one](#a-real-example-swiped). Just the Wrapped? It also installs on its own from
+[nicovlr/app-store-wrapped](https://github.com/nicovlr/app-store-wrapped).
 
 ## Install
 
