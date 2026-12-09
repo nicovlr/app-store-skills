@@ -16,6 +16,9 @@ iPhone shows (personalisation, A/B tests): talk about trends and orders of magni
 
 Run commands as `python3 -I "${CLAUDE_SKILL_DIR}/../app-store-audit/scripts/audit.py" <command>`
 (if `${CLAUDE_SKILL_DIR}` is not substituted, use the `app-store-audit` folder next to this file).
+Sandboxed agents (Codex by default: no network, writes only in the workspace): commands that reach App Store
+Connect, write the config or data folders, or open a headless browser need the user's approval to run outside
+the sandbox. Ask for it once, then run them.
 
 1. **Lint the keyword field**: `keywords lint`. Reads name, subtitle and keyword field of every locale of the
    newest version (read-only) and lists what Apple's guidance says to avoid, with the characters wasted.

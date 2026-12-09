@@ -98,7 +98,12 @@ def assert_film_percent_only(test, data):
     duration, a search position, a multiple of an average day or a rating; a text may also count countries or
     months and name a day."""
     def walk(node, key=""):
+        if key == "points":                         # the curve: whole percentages of its peak week
+            test.assertTrue(all(y == int(y) for _, y in node), node)
+            return
         if isinstance(node, dict):
+            if isinstance(node.get("share"), float):  # two decimals: finer ones would give the counts away
+                test.assertEqual(node["share"], round(node["share"], 2), node)
             if "num" in node:                       # never a volume
                 test.assertTrue(node.get("suffix") in ("%", "\u202fmin", "\u202fs", "×") or node.get("prefix") == "#"
                                 or (node.get("decimals") == 1 and node["num"] <= 5), node)
@@ -112,6 +117,26 @@ def assert_film_percent_only(test, data):
             if not FILM_WORDS.search(node):
                 assert_percent_only(test, f">{node}</t")
     walk(data)
+
+
+class SkillStandardTest(unittest.TestCase):
+    def test_frontmatter_follows_the_agent_skills_standard(self):
+        """agentskills.io: what Codex, Cursor, Gemini CLI and the others load, beyond Claude Code."""
+        import glob
+        import re
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        found = sorted(glob.glob(os.path.join(root, "skills", "*", "SKILL.md")))
+        self.assertEqual(len(found), 7)
+        for path in found:
+            with open(path, encoding="utf-8") as f:
+                head = f.read().split("---")[1]
+            fields = dict(re.findall(r"^([a-z-]+): (.*)$", head, re.M))
+            folder = os.path.basename(os.path.dirname(path))
+            self.assertEqual(fields["name"], folder)
+            self.assertRegex(fields["name"], r"^[a-z0-9]+(-[a-z0-9]+)*$")
+            self.assertLessEqual(len(fields["name"]), 64)
+            self.assertTrue(1 <= len(fields["description"]) <= 1024, (folder, len(fields["description"])))
+            self.assertLessEqual(len(fields.get("compatibility", "")), 500, folder)
 
 
 class WrappedTest(unittest.TestCase):
@@ -378,11 +403,12 @@ class WrappedTest(unittest.TestCase):
     def test_persona_and_poster(self):
         card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="month", lang="fr")
         card["headline"] = {"value": "54 %", "text": "x", "kind": "referrer", "name": "ChatGPT", "label": "x"}
-        card["sources"] = [{"key": "referrer", "label": "x", "share": 0.54}, {"key": "search", "label": "x",
-                                                                               "share": 0.3}]
+        card["sources"] = [{"key": "referrer", "label": "x", "share": 0.5364}, {"key": "search", "label": "x",
+                                                                                 "share": 0.0175}]
         card["facts"] = {
             "takeoff": {"value": "69 %", "month": "novembre", "quiet": 7, "head": "7 mois calmes. Puis novembre.",
-                        "text": "x", "label": "Le décollage", "months": [], "then": ""},
+                        "text": "x", "label": "Le décollage", "then": "",
+                        "months": [{"year": 2026, "month": 4, "share": 0.0011, "days": 30, "whole": True}]},
             "world": {"count": 74, "text": "Téléchargée dans 74 pays.", "label": "x",
                       "top": [{"code": "FR", "share": 0.2, "value": "20 %"}]},
             "rating": {"value": "4,9", "stars": 4.957, "text": "de moyenne, dans 8 pays.", "label": "x",
@@ -398,6 +424,10 @@ class WrappedTest(unittest.TestCase):
         self.assertEqual(p["sources"]["items"], ["Autres apps (ChatGPT)", "Recherche"])
         self.assertEqual([x["value"].get("num") for x in p["stats"]], [69.0, 54.0, 17.0, 4.9])
         self.assertEqual([x["star"] for x in p["stats"]], [False, False, False, True])
+        # the page's data is what anyone can read in its source: shares as drawn, two decimals
+        self.assertEqual([x["share"] for x in film["sources"]["items"]], [0.54, 0.02])
+        self.assertEqual(next(f for f in film["facts"] if f["key"] == "takeoff")["months"][0]["share"], 0.0)
+        assert_film_percent_only(self, film)
         names = [s["name"] for s in film["scenes"]]
         self.assertIn("takeoff", names)
         self.assertNotIn("month", names)                                  # the takeoff tells the year instead

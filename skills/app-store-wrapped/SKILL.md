@@ -1,6 +1,6 @@
 ---
 name: app-store-wrapped
-description: Make a shareable, animated "App Store Wrapped" for an iOS or macOS app, in the style of a music-streaming year recap - a story to tap through in the browser (1080x1920, up to 9 scenes, about 50 s, with music) and a 1080x1350 card, plus MP4 videos and PNG images to post on X, LinkedIn, Instagram or Threads - for a week, a month, a year ("Wrapped 2026") or everything since launch, from official App Store Connect data - the app's icon and colours, the year's takeoff and best month, the biggest day, the top referring app (ChatGPT and other AI assistants included), the top countries, the rating and a review, time spent on day one, best search rank and the app's personality - in percentages only by default, so no volume is revealed. Use when the user asks for a "wrapped", "my year on the App Store", "a card to share", "a #buildinpublic image", "stats I can post", "my month in numbers", or the same in any language ("mon wrapped App Store", "mon année", "une carte à partager", "Bild zum Teilen", "tarjeta para compartir").
+description: Make a shareable, animated "App Store Wrapped" for an iOS or macOS app, like a music-streaming year recap: a story to tap through in the browser (1080x1920, up to 9 scenes, about 50 s, with music), a 1080x1350 card, and MP4 and PNG files to post on X, LinkedIn, Instagram or Threads. For a week, a month, a year ("Wrapped 2026") or since launch, from official App Store Connect data: the app's icon and colours, its takeoff and best month, biggest day, top referring app (ChatGPT and other AI assistants included), top countries, rating and a review, time on day one, best search rank and personality. Percentages only by default, so no volume is revealed. Use when the user asks for a "wrapped", "my year on the App Store", "a card to share", "a #buildinpublic image", "stats I can post", "my month in numbers", or the same in any language ("mon wrapped App Store", "mon année", "une carte à partager", "Bild zum Teilen", "tarjeta para compartir").
 license: MIT
 compatibility: Needs the app-store-audit skill installed next to this one (same parent folder) and its setup done. Python 3.9+ standard library. The MP4 and PNG files are saved by Chrome, Chromium, Edge or Brave (headless); without one, the HTML pages play the animation and save them in Chrome, Edge or Safari, and macOS Quick Look renders a static card.
 allowed-tools:
@@ -22,6 +22,9 @@ Answer in the user's language.
 
 Run commands as `python3 -I "${CLAUDE_SKILL_DIR}/../app-store-audit/scripts/audit.py" <command>`
 (if `${CLAUDE_SKILL_DIR}` is not substituted, use the `app-store-audit` folder next to this file).
+Sandboxed agents (Codex by default: no network, writes only in the workspace): commands that reach App Store
+Connect, write the config or data folders, or open a headless browser need the user's approval to run outside
+the sandbox. Ask for it once, then run them.
 
 1. Pick the period from the request: "this week" / "my week" → `--period week`; "my month", "November" →
    `--period month` or `--month 2026-11`; "my year", "Wrapped 2026" → `--period year` or `--year 2026`;

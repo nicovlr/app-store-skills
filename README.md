@@ -10,9 +10,9 @@ They run on your Mac, read-only, with nothing to install but the skills.
      alt="Claude answers 'Where do my users come from?' for the app Swiped: 54 % of new users came from links in another app, named by Apple as ChatGPT; 42 % from App Store search; search users deleted the app within 7 days more often, 24 % vs 11 %, not significant yet. A chart shows the share of first-time downloads by source, 7-day rolling, with links in other apps around 52 to 58 %."></a>
 </p>
 
-**It's Wrapped season.** Ask Claude for *"my App Store Wrapped 2026"*: an animated card and story (MP4 and
-PNG, ready for X or Instagram) built from your own App Store Connect data, in percentages,
-[like this one](#a-real-example-swiped). Just the Wrapped? It also installs on its own from
+**It's Wrapped season.** Ask Claude or Codex for *"my App Store Wrapped 2026"*: a story to tap through, with
+music, and the video to post, built from your own App Store Connect data, in percentages.
+**[Tap through a real one](https://nicovlr.github.io/app-store-wrapped/demo/)** (Swiped's). Just the Wrapped? It also installs on its own from
 [nicovlr/app-store-wrapped](https://github.com/nicovlr/app-store-wrapped).
 
 ## Install
@@ -21,10 +21,23 @@ PNG, ready for X or Instagram) built from your own App Store Connect data, in pe
 /plugin install app-store-skills --marketplace nicovlr/app-store-skills
 ```
 
-Then ask Claude: *"set up the App Store audit"*. It walks you through the API key (5 minutes, once).
+From a terminal, the same: `claude plugin install app-store-skills --marketplace nicovlr/app-store-skills`.
+
+**Codex** (and Cursor, Gemini CLI, GitHub Copilot, OpenCode, Amp, Windsurf):
+
+```bash
+npx skills add nicovlr/app-store-skills --skill '*' -a codex -g -y
+```
+
+or `git clone https://github.com/nicovlr/app-store-skills && ./app-store-skills/install.sh --agents`. Both put
+every skill in `~/.agents/skills`, where Codex looks; install them all, since the others run app-store-audit's
+scripts. Codex runs commands in a sandbox with no network by default: approve the ones that reach App Store
+Connect when it asks.
+
+Then ask: *"set up the App Store audit"*. It walks you through the API key (5 minutes, once).
 
 <details>
-<summary>Older Claude Code, Codex, Cursor, Gemini CLI, Copilot</summary>
+<summary>Older Claude Code, other agents</summary>
 
 Older Claude Code:
 
@@ -40,8 +53,9 @@ OpenCode, Amp and Windsurf all read `~/.agents/skills`):
 git clone https://github.com/nicovlr/app-store-skills && ./app-store-skills/install.sh --agents
 ```
 
-`./install.sh` alone links the skills into `~/.claude/skills`. The pack is built and tested with Claude Code;
-the other agents load the same SKILL.md files and plain `python3` commands, but have not been tested yet.
+`./install.sh` alone links the skills into `~/.claude/skills`. The pack is built and tested with Claude Code.
+Every SKILL.md follows the [Agent Skills](https://agentskills.io/specification) standard (the tests check it),
+and the commands are plain `python3`; Codex and the other agents have not been run end to end yet.
 </details>
 
 ## The seven skills
@@ -74,17 +88,17 @@ the other agents load the same SKILL.md files and plain `python3` commands, but 
   (Apple counts plurals as duplicates): characters to reuse.
 
 <p align="center">
-  <img src="docs/images/swiped-wrapped-2026.png" width="420" alt="App Store Wrapped 2026 card, App Store Wrapped 2026 for Swiped,, last frame of its animation, on a green field: Swiped's 2026 with the app icon; a dark band: your app's personality, The Rocket, 7 quiet months, then 69 % of all downloads in November; top countries France, Germany, United States; where they came from: other apps (ChatGPT), search, browse; 69 % of the year in November, 54 % from links in other apps, 17 min on day one, 4.9 average rating; Make yours, github.com/nicovlr/app-store-wrapped.">
+  <img src="docs/images/swiped-wrapped-2026.png" width="420" alt="App Store Wrapped 2026 card for Swiped, last frame of its animation, on a green field: Swiped's 2026 with the app icon; a dark band: your app's personality, The Rocket, 7 quiet months, then 69 % of all downloads in November; top countries France, Germany, United States; where they came from: other apps (ChatGPT), search, browse; 69 % of the year in November, 54 % from links in other apps, 17 min on day one, 4.9 average rating; Make yours, github.com/nicovlr/app-store-wrapped.">
   <img src="docs/images/swiped-deletions.svg" width="460" alt="Bar chart: deleted within 7 days, App Store search 24 %, links in other apps (ChatGPT) 11 %, all sources 16 %. Fisher exact test p = 0.025, Bonferroni threshold 0.013: not significant yet.">
 </p>
 
 The card above is the last frame of `wrapped --year 2026`; the command also saves it as a 6-second MP4.
 The same data as a 50-second story (`--story`, 1080×1920, with music) to tap through in the browser, ending on a
 share slide (the card in a colour you pick, Save image, Save video, Share), here as a GIF. The public versions
-leave out the review the story quotes and the number of countries:
+leave out the review the story quotes and the number of countries. [Tap through it here](https://nicovlr.github.io/app-store-wrapped/demo/), or watch the GIF:
 
 <p align="center">
-  <img src="docs/images/wrapped-2026/story.gif" width="300" alt="Animated story, App Store Wrapped 2026 for Swiped, nine scenes. One: the app icon, App Store Wrapped 2026. Two, the takeoff: 7 quiet months, then November; monthly bars stay flat until October, then November shoots up: 69 % of all downloads came in November, and December is going even faster, 25 % in 7 days. Three, the biggest day: 14 full-height columns close into one block; 14× more downloads than on an average day, November 22. Four: ChatGPT recommends Swiped; 54 % of new users came from links in other apps. Five, around the world: France 20 %, Germany 17 %, United States 17 %; #3 in App Store search for “fotos aufräumen” in Germany. Six: five stars fill, 4.9 average rating. Seven, day one: 17 min in the app for the median new user, as bands rising from the bottom. Eight, the app's personality: The Rocket. Nine: the share card, then Make yours and the repository link.">
+  <a href="https://nicovlr.github.io/app-store-wrapped/demo/"><img src="docs/images/wrapped-2026/story.gif" width="300" alt="Animated story, App Store Wrapped 2026 for Swiped, nine scenes. One: the app icon, App Store Wrapped 2026. Two, the takeoff: 7 quiet months, then November; monthly bars stay flat until October, then November shoots up: 69 % of all downloads came in November, and December is going even faster, 25 % in 7 days. Three, the biggest day: 14 full-height columns close into one block; 14× more downloads than on an average day, November 22. Four: ChatGPT recommends Swiped; 54 % of new users came from links in other apps. Five, around the world: France 20 %, Germany 17 %, United States 17 %; #3 in App Store search for “fotos aufräumen” in Germany. Six: five stars fill, 4.9 average rating. Seven, day one: 17 min in the app for the median new user, as bands rising from the bottom. Eight, the app's personality: The Rocket. Nine: the share card, then Make yours and the repository link."></a>
 </p>
 
 Everything moves on one timeline drawn on a canvas: type rises through masks, numbers count up while bars,

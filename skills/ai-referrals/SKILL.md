@@ -21,6 +21,9 @@ Answer in the user's language. Never invent a referrer or a number.
 
 Run commands as `python3 -I "${CLAUDE_SKILL_DIR}/../app-store-audit/scripts/audit.py" <command>`
 (if `${CLAUDE_SKILL_DIR}` is not substituted, use the `app-store-audit` folder next to this file).
+Sandboxed agents (Codex by default: no network, writes only in the workspace): commands that reach App Store
+Connect, write the config or data folders, or open a headless browser need the user's approval to run outside
+the sandbox. Ask for it once, then run them.
 
 1. `fetch --only analytics` (downloads only what is new, including the two Detailed reports).
    If it says there is no ONGOING request or no config, switch to the app-store-audit skill's setup steps.

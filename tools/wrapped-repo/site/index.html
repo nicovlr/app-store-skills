@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App Store Wrapped: your App Store year as a story you can post</title>
+<meta name="description" content="An open-source skill for Claude Code and Codex. It turns an iOS or macOS app's own App Store Connect data into an animated Wrapped story with music, plus MP4 and PNG files to post, in percentages only. Local and read-only.">
+<link rel="canonical" href="https://nicovlr.github.io/app-store-wrapped/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="App Store Wrapped">
+<meta property="og:description" content="Your App Store year as a story you can post. Claude or Codex makes it from your own App Store Connect data, in percentages only.">
+<meta property="og:url" content="https://nicovlr.github.io/app-store-wrapped/">
+<meta property="og:image" content="https://nicovlr.github.io/app-store-wrapped/images/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareSourceCode",
+      "name": "App Store Wrapped",
+      "description": "An Agent Skill for Claude Code and Codex that turns an iOS or macOS developer's own App Store Connect data into an animated Wrapped story with music, and MP4 and PNG files to post, in percentages only. It runs locally and read-only, with the Python standard library.",
+      "codeRepository": "https://github.com/nicovlr/app-store-wrapped",
+      "url": "https://nicovlr.github.io/app-store-wrapped/",
+      "programmingLanguage": ["Python", "JavaScript"],
+      "license": "https://opensource.org/licenses/MIT",
+      "author": {"@type": "Person", "name": "nicovlr", "url": "https://github.com/nicovlr"},
+      "keywords": "App Store Connect, App Store Wrapped, iOS, macOS, Claude Code, Codex, Agent Skills, indie developer, build in public, ChatGPT referrals"
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {"@type": "Question", "name": "How do I make an App Store Wrapped for my app?",
+         "acceptedAnswer": {"@type": "Answer", "text": "Install the app-store-wrapped skill in Claude Code or Codex, then ask: make my App Store Wrapped 2026. The first time, the agent helps you create a read-only App Store Connect API key (about 5 minutes). It then opens your story in the browser and saves the MP4 and PNG files."}},
+        {"@type": "Question", "name": "Does App Store Wrapped work with Codex?",
+         "acceptedAnswer": {"@type": "Answer", "text": "Yes. It is a standard Agent Skill (SKILL.md). Install it with npx skills add nicovlr/app-store-wrapped --skill '*' -a codex -g -y, or clone the repository and run ./install.sh --agents: both put the skills in ~/.agents/skills, the folder Codex reads. Codex runs commands in a sandbox without network by default, so approve the commands that reach App Store Connect when it asks."}},
+        {"@type": "Question", "name": "Does it reveal how many downloads my app has?",
+         "acceptedAnswer": {"@type": "Answer", "text": "No. By default every number is a percentage, a duration, a multiple of an average day or the rating, so the story is safe to post. You can ask for counts if you want them."}},
+        {"@type": "Question", "name": "Is my App Store Connect data uploaded anywhere?",
+         "acceptedAnswer": {"@type": "Answer", "text": "No. The scripts run on your Mac, read App Store Connect read-only with your own key, and your browser encodes the video. Nothing is uploaded."}},
+        {"@type": "Question", "name": "Can it tell me which AI sends users to my iOS app?",
+         "acceptedAnswer": {"@type": "Answer", "text": "Yes. App Store Connect's Detailed analytics reports name the app behind App referrer downloads, ChatGPT included. The Wrapped shows the top one; the App Store Skills pack has a full ai-referrals skill."}}
+      ]
+    }
+  ]
+}
+</script>
+<style>
+  :root { --cream: #f2ede2; --ink: #15130f; --red: #b33a50; --green: #48ad68; --line: rgba(21, 19, 15, .9); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: var(--cream); color: var(--ink); }
+  body { font: 500 18px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: -.005em; }
+  a { color: inherit; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 22px 0; }
+  .mark { font-weight: 900; letter-spacing: -.03em; font-size: 19px; text-decoration: none; }
+  .gh { font-weight: 800; font-size: 15px; text-decoration: none; background: var(--ink); color: var(--cream); padding: 10px 14px; }
+  .hero { display: grid; grid-template-columns: 1fr 340px; gap: 56px; align-items: end; padding: 40px 0 64px; }
+  .kicker { font: 700 13px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .14em; text-transform: uppercase; }
+  h1 { font-weight: 900; font-size: clamp(54px, 9vw, 118px); line-height: .9; letter-spacing: -.055em; margin: 18px 0 26px; }
+  .lede { font-size: 22px; font-weight: 600; max-width: 34em; letter-spacing: -.01em; }
+  .cta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; }
+  .btn { display: inline-block; font-weight: 800; font-size: 18px; text-decoration: none; padding: 16px 20px; border: 2px solid var(--ink); }
+  .btn.solid { background: var(--ink); color: var(--cream); }
+  .story { display: block; width: 100%; height: auto; }
+  .band { background: var(--red); color: var(--cream); }
+  .band.green { background: var(--green); color: var(--ink); }
+  .band.ink { background: var(--ink); color: var(--cream); }
+  section.wrap { padding: 76px 28px; }
+  h2 { font-weight: 900; font-size: clamp(38px, 5.4vw, 64px); line-height: .95; letter-spacing: -.045em; margin: 14px 0 36px; }
+  ol.rows { list-style: none; counter-reset: row; border-top: 2px solid currentColor; }
+  ol.rows li { counter-increment: row; display: grid; grid-template-columns: 70px 1fr; gap: 12px; padding: 18px 0; border-bottom: 2px solid currentColor; font-size: 21px; font-weight: 650; }
+  ol.rows li::before { content: counter(row, decimal-leading-zero); font: 700 15px/1.9 ui-monospace, "SF Mono", Menlo, monospace; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; }
+  h3 { font-weight: 900; font-size: 26px; letter-spacing: -.03em; margin-bottom: 12px; }
+  pre { font: 600 15px/1.5 ui-monospace, "SF Mono", Menlo, monospace; background: var(--cream); color: var(--ink); padding: 16px 18px; overflow-x: auto; margin: 12px 0 16px; white-space: pre-wrap; word-break: break-word; }
+  .note { font-size: 16px; opacity: .9; }
+  .faq dt { font-weight: 900; font-size: 24px; letter-spacing: -.025em; padding-top: 26px; border-top: 2px solid currentColor; }
+  .faq dd { padding: 10px 0 26px; max-width: 44em; }
+  footer.wrap { padding: 40px 28px 60px; font-size: 16px; }
+  footer p + p { margin-top: 8px; }
+  @media (max-width: 860px) {
+    .hero, .two { grid-template-columns: 1fr; gap: 36px; }
+    .hero figure { max-width: 300px; }
+    section.wrap { padding: 56px 28px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="mark" href="./">App Store Wrapped</a>
+    <a class="gh" href="https://github.com/nicovlr/app-store-wrapped">Star it on GitHub →</a>
+  </header>
+  <div class="hero">
+    <div>
+      <p class="kicker">Free · open source · Claude Code and Codex</p>
+      <h1>Your App Store year, as a story you can post.</h1>
+      <p class="lede">Ask your agent for “my App Store Wrapped 2026”. It reads your own App Store Connect data and
+        opens a story to tap through, with music, in your app’s colours. Then it saves the video to post.
+        Percentages only, so no download count leaks.</p>
+      <div class="cta">
+        <a class="btn solid" href="demo/">Tap through a real one →</a>
+        <a class="btn" href="#install">Make yours</a>
+      </div>
+    </div>
+    <figure>
+      <a href="demo/"><img class="story" src="images/story.gif" width="300" height="533" alt="Animated story, App Store Wrapped 2026 for the app Swiped: the takeoff, 7 quiet months then 69 % of all downloads in November; the biggest day, 14 times an average day; ChatGPT recommends Swiped, 54 % of new users from links in other apps; top countries France, Germany, United States; a 4.9 average rating; 17 minutes in the app on day one; the app's personality, The Rocket; and the share card."></a>
+    </figure>
+  </div>
+</div>
+
+<div class="band">
+  <section class="wrap">
+    <p class="kicker">What your story finds</p>
+    <h2>Up to nine scenes, from your own numbers.</h2>
+    <ol class="rows">
+      <li>Your takeoff and your best month.</li>
+      <li>Your biggest day, as a multiple of an average day.</li>
+      <li>The app that sends you users. Apple names it, ChatGPT included.</li>
+      <li>Your top countries.</li>
+      <li>Your rating, and a five-star review title.</li>
+      <li>Time in the app on day one, for the median new user.</li>
+      <li>Your best App Store search rank.</li>
+      <li>Your app’s personality, from ten: The Rocket, The AI’s Pick, The Globetrotter, The Magnet…</li>
+      <li>A share slide: your card in the colour you pick, then Save image, Save video, Share.</li>
+    </ol>
+  </section>
+</div>
+
+<div class="band ink" id="install">
+  <section class="wrap">
+    <p class="kicker">Make yours</p>
+    <h2>Install it, then ask for your Wrapped.</h2>
+    <div class="two">
+      <div>
+        <h3>Claude Code</h3>
+        <pre>/plugin install app-store-wrapped --marketplace nicovlr/app-store-wrapped</pre>
+        <p class="note">From a terminal, the same: <code>claude plugin install app-store-wrapped --marketplace
+          nicovlr/app-store-wrapped</code>.</p>
+      </div>
+      <div>
+        <h3>Codex, Cursor, Gemini CLI and other agents</h3>
+        <pre>npx skills add nicovlr/app-store-wrapped --skill '*' -a codex -g -y</pre>
+        <p class="note">Or <code>git clone https://github.com/nicovlr/app-store-wrapped &amp;&amp;
+          ./app-store-wrapped/install.sh --agents</code>. Both put the skills in <code>~/.agents/skills</code>, the
+          folder Codex reads. Codex has no network in its sandbox by default: approve the commands that reach App
+          Store Connect when it asks.</p>
+      </div>
+    </div>
+    <p class="note" style="margin-top:28px">Then ask: <b>“make my App Store Wrapped 2026”</b>, or “my November”,
+      “my week”, “since launch”. The first time, the agent sets up a read-only App Store Connect API key with you
+      (about 5 minutes).</p>
+  </section>
+</div>
+
+<div class="wrap">
+  <section>
+    <p class="kicker">Questions</p>
+    <h2>Before you post it.</h2>
+    <dl class="faq">
+      <dt>Does it reveal how many downloads my app has?</dt>
+      <dd>No. By default every number is a percentage, a duration, a multiple of an average day or the rating. You
+        can ask for counts if you want them.</dd>
+      <dt>Is my App Store Connect data uploaded anywhere?</dt>
+      <dd>No. The scripts run on your Mac with the Python standard library, read App Store Connect read-only with
+        your own key, and your browser (Chrome, Edge or Brave) encodes the video. Nothing is uploaded.</dd>
+      <dt>Does it work with Codex?</dt>
+      <dd>Yes. It is a standard Agent Skill (<code>SKILL.md</code>), so it also works with Cursor, Gemini CLI,
+        GitHub Copilot, OpenCode and other agents that read <code>~/.agents/skills</code>.</dd>
+      <dt>Can it tell me which AI sends users to my iOS app?</dt>
+      <dd>Yes. App Store Connect’s Detailed analytics reports name the app behind “App referrer” downloads,
+        ChatGPT included. The Wrapped shows the top one, and
+        <a href="https://github.com/nicovlr/app-store-skills">App Store Skills</a> has a full
+        <code>ai-referrals</code> skill.</dd>
+      <dt>Which periods can I make?</dt>
+      <dd>A week, a month, a year (“Wrapped 2026”) or everything since launch.</dd>
+      <dt>The story quotes a review. Can I leave it out?</dt>
+      <dd>Yes. Read it before you post. The demo above leaves out its review and the number of countries.</dd>
+    </dl>
+  </section>
+</div>
+
+<div class="band green">
+  <footer class="wrap">
+    <p><b>App Store Wrapped</b> is part of <a href="https://github.com/nicovlr/app-store-skills">App Store
+      Skills</a>: which AI sends you users, retention, deletions, reviews, keywords and release notes, from your own
+      App Store Connect data.</p>
+    <p>MIT license · by <a href="https://github.com/nicovlr">nicovlr</a> ·
+      <a href="https://github.com/nicovlr/app-store-wrapped">github.com/nicovlr/app-store-wrapped</a> ·
+      <a href="llms.txt">llms.txt</a></p>
+  </footer>
+</div>
+</body>
+</html>

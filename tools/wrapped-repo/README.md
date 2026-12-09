@@ -1,7 +1,9 @@
 # App Store Wrapped
 
-**Your year on the App Store, as a video you can post.** Claude builds it from your own App Store Connect
-data, in percentages only, so no download count leaks.
+**Your year on the App Store, as a story you can post.** Claude or Codex builds it from your own App Store
+Connect data, in percentages only, so no download count leaks.
+
+**[▶ Tap through a real one](https://nicovlr.github.io/app-store-wrapped/demo/)**: Swiped's Wrapped 2026, with music.
 
 <p align="center">
   <a href="https://github.com/nicovlr/app-store-wrapped/releases/latest/download/swiped-wrapped-2026-story.mp4"><img src="docs/images/story.gif" width="300" alt="Animated story, App Store Wrapped 2026 for Swiped, nine scenes. One: the app icon, App Store Wrapped 2026. Two, the takeoff: 7 quiet months, then November; monthly bars stay flat until October, then November shoots up: 69 % of all downloads came in November, and December is going even faster, 25 % in 7 days. Three, the biggest day: 14 full-height columns close into one block; 14× more downloads than on an average day, November 22. Four: ChatGPT recommends Swiped; 54 % of new users came from links in other apps. Five, around the world: France 20 %, Germany 17 %, United States 17 %; #3 in App Store search for “fotos aufräumen” in Germany. Six: five stars fill, 4.9 average rating. Seven, day one: 17 min in the app for the median new user, as bands rising from the bottom. Eight, the app's personality: The Rocket. Nine: the share card, then Make yours and the repository link."></a>
@@ -12,12 +14,26 @@ the MP4.</sub></p>
 
 ## Install
 
+**Claude Code**
+
 ```
 /plugin install app-store-wrapped --marketplace nicovlr/app-store-wrapped
 ```
 
-Then ask Claude: *"make my App Store Wrapped 2026"*. The first time, it sets up a read-only App Store Connect
-API key with you (5 minutes).
+From a terminal, the same: `claude plugin install app-store-wrapped --marketplace nicovlr/app-store-wrapped`.
+
+**Codex** (and Cursor, Gemini CLI, GitHub Copilot, OpenCode, Amp, Windsurf)
+
+```bash
+npx skills add nicovlr/app-store-wrapped --skill '*' -a codex -g -y
+```
+
+or `git clone https://github.com/nicovlr/app-store-wrapped && ./app-store-wrapped/install.sh --agents`. Both put
+the two skills in `~/.agents/skills`, where Codex looks (the Wrapped runs the audit skill's scripts). Codex runs
+commands in a sandbox with no network by default: approve the ones that reach App Store Connect when it asks.
+
+Then ask: *"make my App Store Wrapped 2026"*. The first time, it sets up a read-only App Store Connect API key
+with you (5 minutes).
 
 ## What you get
 
@@ -32,8 +48,20 @@ API key with you (5 minutes).
 - Runs on your Mac, read-only, Python standard library only. Chrome, Edge or Brave encodes the video; nothing
   is uploaded.
 
-Codex, Cursor, Gemini CLI and other agents:
-`git clone https://github.com/nicovlr/app-store-wrapped && ./app-store-wrapped/install.sh --agents`
+## Questions
+
+**Does it reveal how many downloads my app has?** No. By default every number is a percentage, a duration, a
+multiple of an average day or the rating. Ask for counts if you want them.
+
+**Is my data uploaded?** No. It runs on your Mac, reads App Store Connect read-only with your own key, and your
+browser encodes the video.
+
+**Does it work with Codex?** Yes: it is a standard [Agent Skill](https://agentskills.io/specification). It is
+built and tested with Claude Code; Codex loads the same SKILL.md files and `python3` commands.
+
+**Can it tell me which AI sends users to my iOS app?** Yes. App Store Connect's Detailed reports name the app
+behind "App referrer" downloads, ChatGPT included. The Wrapped shows the top one; the full analysis is the
+`ai-referrals` skill in [App Store Skills](https://github.com/nicovlr/app-store-skills).
 
 ## More
 
@@ -41,4 +69,4 @@ App Store Wrapped is part of [App Store Skills](https://github.com/nicovlr/app-s
 you users, retention, deletions, reviews, keywords, release notes. This repository is built from it, so open
 issues and pull requests there.
 
-MIT license.
+MIT license. If your Wrapped made you smile, a star helps other developers find it.

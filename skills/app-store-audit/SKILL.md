@@ -32,6 +32,9 @@ what you quote.
 
 Run every command as `python3 -I "${CLAUDE_SKILL_DIR}/scripts/audit.py" <command> [--app APP_ID]`
 (if your client does not substitute `${CLAUDE_SKILL_DIR}`, use the folder that contains this file).
+Sandboxed agents (Codex by default: no network, writes only in the workspace): commands that reach App Store
+Connect, write the config or data folders, or open a headless browser need the user's approval to run outside
+the sandbox. Ask for it once, then run them.
 
 1. **Check the setup**: `setup`. Read each `[FAIL]`, `[WARN]` and `[TODO]` line.
    - No config: run `init`, then help the user fill in issuer id, key id(s), vendor number and app id.

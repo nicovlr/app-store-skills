@@ -15,6 +15,9 @@ Answer in the user's language; write each note in its locale's language.
 
 Run commands as `python3 -I "${CLAUDE_SKILL_DIR}/../app-store-audit/scripts/audit.py" <command>`
 (if `${CLAUDE_SKILL_DIR}` is not substituted, use the `app-store-audit` folder next to this file).
+Sandboxed agents (Codex by default: no network, writes only in the workspace): commands that reach App Store
+Connect, write the config or data folders, or open a headless browser need the user's approval to run outside
+the sandbox. Ask for it once, then run them.
 
 1. `release-notes --repo <path to the app's git repository>` (add `--since v1.2` or `--since 2026-11-01`
    when the newest tag is not the last release). It prints the user-facing commits, the internal ones apart,

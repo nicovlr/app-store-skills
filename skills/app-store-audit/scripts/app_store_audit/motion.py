@@ -137,6 +137,12 @@ def timeline(have: Dict[str, bool]) -> List[dict]:
     return [{"name": n, "dur": seconds[n]} for n in PLAY if n in names]
 
 
+def coarse(share: float) -> float:
+    """A share as the page draws it: two decimals. Finer ones are in no picture, and the smallest of them would
+    let anyone reading the page's source work back to the download counts (one download in a month is a share)."""
+    return round(share, 2)
+
+
 def film_data(card: dict, film: str = "story", accent: str = ACCENT) -> dict:
     """What one film (the card or the story) shows, as formatted text and percentages."""
     lang = card["lang"]
@@ -178,7 +184,7 @@ def film_data(card: dict, film: str = "story", accent: str = ACCENT) -> dict:
     if len(card.get("curve", [])) >= 7 and card.get("curve_span"):
         span = [A.day(card["curve_span"][0]), A.day(card["curve_span"][1])]
         growth = {"title": t["story_growth"], "label": card.get("curve_label", ""),
-                  "points": [[x, v] for x, v in zip(card["curve_x"], card["curve"])],
+                  "points": [[x, round(v)] for x, v in zip(card["curve_x"], card["curve"])],
                   "ticks": ticks(card, span), "best": None, "stat": None, "total": None}
         best = card.get("best_month")
         if best:
@@ -201,10 +207,10 @@ def film_data(card: dict, film: str = "story", accent: str = ACCENT) -> dict:
         window = card.get("sources_window") or [card["start"], card["end"]]
         when = WR.fmt_range(A.day(window[0]), A.day(window[1]), lang)
         d["sources"] = {"title": t["story_sources"], "window": when,
-                        "items": [{"label": s["label"], "share": round(s["share"], 4),
+                        "items": [{"label": s["label"], "share": coarse(s["share"]),
                                    "value": counter(WR.fmt_pct(s["share"] * 100))} for s in card["sources"][:5]]}
         d["card_sources"] = {"caption": f"{t['sources']} · {when}",
-                             "items": [{"label": t["short_" + s["key"]], "share": round(s["share"], 4),
+                             "items": [{"label": t["short_" + s["key"]], "share": coarse(s["share"]),
                                         "text": WR.fmt_pct(s["share"] * 100).replace(" ", " ")}
                                        for s in card["sources"][:5]]}
         if d["headline"] and (h or {}).get("kind") in SOURCE_HEADLINES:   # a share of the sources: say when
@@ -223,12 +229,13 @@ def film_data(card: dict, film: str = "story", accent: str = ACCENT) -> dict:
         if fact["key"] == "rank":                   # the search term is typed before the position shows
             fact.update({"term": src.get("term", ""), "country": src.get("country", "")})
         elif fact["key"] == "takeoff":              # bars per month, flat for months, then the best one
-            fact.update({"head": src["head"], "month": src["month"], "quiet": src["quiet"], "months": src["months"],
+            fact.update({"head": src["head"], "month": src["month"], "quiet": src["quiet"],
+                         "months": [dict(m, share=coarse(m["share"])) for m in src["months"]],
                          "then": src.get("then", "")})
         elif fact["key"] == "peak":
             fact.update({"name": src["name"], "date": src["date"]})
         elif fact["key"] == "world":                # country codes: the page names them in its language
-            fact.update({"count": src["count"], "top": [{"code": c["code"], "share": c["share"],
+            fact.update({"count": src["count"], "top": [{"code": c["code"], "share": coarse(c["share"]),
                                                           "value": counter(c["value"])} for c in src["top"]]})
         elif fact["key"] == "rating":
             fact.update({"stars": round(src.get("stars", 0), 2), "quote": src.get("quote"),

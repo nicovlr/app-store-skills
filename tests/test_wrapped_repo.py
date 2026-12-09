@@ -49,6 +49,26 @@ class WrappedRepoTest(unittest.TestCase):
             for src in re.findall(r'src="([^"]+)"', readme):
                 self.assertIn(src, files)
             self.assertIn("/plugin install app-store-wrapped --marketplace nicovlr/app-store-wrapped", readme)
+            # The Pages site: its page, the demo, llms.txt, and every image the page shows.
+            for rel in ("docs/index.html", "docs/llms.txt", "docs/demo/index.html", "docs/.nojekyll",
+                        "docs/images/social.png"):
+                self.assertIn(rel, files)
+            site = read(os.path.join(out, "docs", "index.html"))
+            for src in re.findall(r'src="([^"]+)"', site):
+                self.assertIn("docs/" + src, files)
+            self.assertIn('href="demo/"', site)
+
+    def test_public_demo_keeps_what_the_readme_shows(self):
+        """The demo is published: its data must hold no count, no quoted review and no number of countries."""
+        from tests.test_pack import assert_film_percent_only
+        page = read(os.path.join(ROOT, "docs", "demo", "index.html"))
+        data = json.loads(re.search(r'id="wrapped-data">(.*?)</script>', page, re.S).group(1).replace("<\\/", "</"))
+        assert_film_percent_only(self, data)
+        facts = {f["key"]: f for f in data["facts"]}
+        self.assertIsNone(facts["rating"].get("quote"))
+        self.assertFalse(facts["world"].get("count"))
+        self.assertEqual(facts["world"]["text"], "")
+        self.assertIn('href="https://github.com/nicovlr/app-store-wrapped"', page)
 
     def test_manifests(self):
         found = BW.manifests(BW.version())

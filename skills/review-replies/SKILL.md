@@ -17,6 +17,9 @@ a reply without the user's explicit yes on the exact text.
 
 Run commands as `python3 -I "${CLAUDE_SKILL_DIR}/../app-store-audit/scripts/audit.py" <command>`
 (if `${CLAUDE_SKILL_DIR}` is not substituted, use the `app-store-audit` folder next to this file).
+Sandboxed agents (Codex by default: no network, writes only in the workspace): commands that reach App Store
+Connect, write the config or data folders, or open a headless browser need the user's approval to run outside
+the sandbox. Ask for it once, then run them.
 
 - **Your reviews**: `reviews` (refreshes them from App Store Connect, unanswered first). Add
   `--max-rating 5` to include happy reviews in the theme count.
