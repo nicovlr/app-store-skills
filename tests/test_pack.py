@@ -82,6 +82,13 @@ class ReferrersTest(unittest.TestCase):
         self.assertEqual([c["country"] for c in calls], ["us", "gb"])   # stops at the first storefront that knows it
 
 
+def assert_percent_only(test, svg_text):
+    """Every number on a percent-only card is a percentage, a date, a week number, a day count or the repo link."""
+    for t in re.findall(r">([^<>]+)</t", svg_text):
+        for _ in re.findall(r"\d+", t.replace(wrapped.REPO, "")):
+            test.assertTrue("%" in t or re.search(r"(20\d\d|DAYS|JOURS|days|jours|day|WEEK|SEMAINE|Week|Semaine|J7|=)", t), t)
+
+
 class WrappedTest(unittest.TestCase):
     def setUp(self):
         self.tmp, self.path, self.cfg = loaded_config()
@@ -106,22 +113,74 @@ class WrappedTest(unittest.TestCase):
         self.assertTrue(svg.startswith("<svg") and svg.endswith("</svg>"))
         self.assertIn('width="1080" height="1350"', svg)
         self.assertIn(wrapped.REPO, svg)
-        texts = re.findall(r">([^<>]+)</t", svg)
-        for t in texts:   # every number shown is a percentage, a date, a day count or the repo link
-            for n in re.findall(r"\d+", t.replace(wrapped.REPO, "")):
-                self.assertTrue("%" in t or re.search(r"(20\d\d|DAYS|day|Jan|=)", t), t)
+        assert_percent_only(self, svg)
         full = wrapped.card_data(self.cfg, self.cfg.apps[0], days=3, absolute=True)
         self.assertTrue(all("count" in s for s in full["sources"] if s["key"] != "other"))
 
     def test_write_without_browser(self):
         out = os.path.join(self.tmp, "card")
-        paths = wrapped.write(self.cfg, self.cfg.apps[0], days=3, out_dir=out, png=False, lang="fr", today="2026-01-21")
-        self.assertTrue(os.path.exists(paths["html"]) and paths["html"].endswith("2026-01-21-fr.html"))
+        paths = wrapped.write(self.cfg, self.cfg.apps[0], days=3, out_dir=out, png=False, lang="fr")
+        self.assertTrue(os.path.exists(paths["html"]) and paths["html"].endswith("wrapped-last3-2026-01-07-fr.html"))
         with open(paths["html"], encoding="utf-8") as f:
             page = f.read()
         self.assertIn("Save PNG", page)
         self.assertIn("D'où viennent", page)
         self.assertIsNone(paths["png"])
+
+    def test_month_card_without_sales_says_since_when(self):
+        self.cfg.vendor_number = ""          # Analytics only: downloads on Jan 9-11 (UTC)
+        card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="month", lang="en")
+        self.assertEqual((card["period_start"], card["start"], card["end"]), ("2026-01-01", "2026-01-09", "2026-01-11"))
+        self.assertTrue(card["partial"])
+        self.assertEqual(card["since"], "2026-01-09")
+        self.assertEqual(card["kicker"], "APP STORE WRAPPED · JANUARY 2026")
+        self.assertNotIn("change", card["downloads"])          # December is not in the data: no comparison
+        self.assertEqual(card["sources_window"], ["2026-01-09", "2026-01-11"])
+        line = wrapped.date_line(card).replace("\u00a0", " ")     # no-break spaces keep the labels whole
+        self.assertIn("data since Jan 9", line)
+        self.assertIn("so far", line)
+        assert_percent_only(self, wrapped.svg(card))
+
+    def test_year_card_since_launch_and_best_month(self):
+        ranks = os.path.join(self.cfg.app_dir(APP), "ranks")
+        os.makedirs(ranks)
+        with open(os.path.join(ranks, "2026-01-12.json"), "w") as f:
+            json.dump({"date": "2026-01-12", "keywords": {}, "ratings": {}, "released": "2026-01-06"}, f)
+        card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="year", lang="fr")
+        self.assertTrue(card["since_launch"])
+        self.assertEqual(card["start"], "2026-01-06")
+        self.assertEqual(card["title"], "Wrapped 2026")
+        self.assertIn("depuis le lancement", wrapped.date_line(card).replace("\u00a0", " "))
+        self.assertIsNone(card["downloads"].get("change"))      # nothing to compare with before the launch
+        self.assertFalse(any(t["key"] == "best_month" for t in card["all_tiles"]))   # a single month of data
+        # a period that ends before the release has no card
+        early = wrapped.card_data(self.cfg, self.cfg.apps[0], period="year", year=2025)
+        self.assertIn("error", early)
+
+    def test_absolute_card_shows_the_total(self):
+        card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="all", absolute=True)
+        self.assertEqual(card["tiles"][0]["key"], "total")
+        self.assertEqual(card["tiles"][0]["value"], str(card["downloads"]["now"]))
+        self.assertEqual(card["kicker"], "APP STORE WRAPPED · ALL YOUR DATA")
+
+    def test_story_slides(self):
+        self.cfg.vendor_number = ""
+        card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="month", lang="en")
+        slides = wrapped.story(card)
+        self.assertTrue(3 <= len(slides) <= 5, len(slides))
+        for slide in slides:
+            self.assertIn('width="1080" height="1920"', slide)
+            assert_percent_only(self, slide)
+        self.assertIn(">January</text>", slides[0])          # the big title wraps: "January" / "2026"
+        self.assertIn(">2026</text>", slides[0])
+        self.assertIn(wrapped.REPO, slides[-1])
+        page = wrapped.story_html(card, slides)
+        self.assertEqual(page.count('class="slide'), len(slides))
+        out = os.path.join(self.tmp, "story")
+        paths = wrapped.write(self.cfg, self.cfg.apps[0], period="month", out_dir=out, png=False, with_story=True)
+        self.assertTrue(paths["html"].endswith("wrapped-2026-01.html"))
+        self.assertEqual(len(paths["story"]["svgs"]), len(slides))
+        self.assertTrue(os.path.exists(paths["story"]["html"]))
 
     def test_png_size_reader(self):
         path = os.path.join(self.tmp, "x.png")
@@ -129,6 +188,59 @@ class WrappedTest(unittest.TestCase):
             f.write(b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (1080).to_bytes(4, "big") + (1350).to_bytes(4, "big"))
         self.assertEqual(wrapped.png_size(path), (1080, 1350))
         self.assertIsNone(wrapped.png_size(os.path.join(self.tmp, "missing.png")))
+
+
+class PeriodTest(unittest.TestCase):
+    D = staticmethod(D)
+
+    def resolve(self, kind, first, last, **kw):
+        return wrapped.resolve_period(kind, self.D(first), self.D(last), **kw)
+
+    def test_month(self):
+        p = self.resolve("month", "2026-03-01", "2026-12-07")      # December is not over: November
+        self.assertEqual((p["start"], p["end"], p["partial"]), (self.D("2026-11-01"), self.D("2026-11-30"), False))
+        self.assertEqual(p["prev"], (self.D("2026-10-01"), self.D("2026-10-31")))
+        self.assertEqual(p["slug"], "2026-11")
+        p = self.resolve("month", "2026-03-01", "2026-12-07", month="2026-12")   # this month so far
+        self.assertTrue(p["partial"])
+        self.assertEqual(p["prev"], (self.D("2026-11-01"), self.D("2026-11-07")))   # the same days
+        p = self.resolve("month", "2026-12-01", "2026-12-07")      # no complete month in the data
+        self.assertEqual(p["start"], self.D("2026-12-01"))
+        p = self.resolve("month", "2026-03-01", "2026-11-30")      # last day of the month: that month
+        self.assertEqual((p["start"], p["partial"]), (self.D("2026-11-01"), False))
+        p = self.resolve("month", "2026-03-01", "2026-03-31", month="2026-01")
+        self.assertEqual(p["prev"], (self.D("2025-12-01"), self.D("2025-12-31")))
+        self.assertIsNone(self.resolve("month", "2026-03-01", "2026-12-07", month="2027-01"))
+
+    def test_week(self):
+        p = self.resolve("week", "2026-03-01", "2026-12-09")       # a Wednesday: the week that ended on Sunday 6
+        self.assertEqual((p["start"], p["end"]), (self.D("2026-11-30"), self.D("2026-12-06")))
+        self.assertEqual(p["slug"], "2026-W49")
+        self.assertEqual(p["prev"], (self.D("2026-11-23"), self.D("2026-11-29")))
+        p = self.resolve("week", "2026-03-01", "2026-12-09", week="2026-W50")
+        self.assertEqual((p["start"], p["end"], p["partial"]), (self.D("2026-12-07"), self.D("2026-12-09"), True))
+        self.assertEqual(p["prev"], (self.D("2026-11-30"), self.D("2026-12-02")))
+        p = self.resolve("week", "2026-12-08", "2026-12-09")       # no complete week yet
+        self.assertEqual(p["start"], self.D("2026-12-07"))
+
+    def test_year_all_and_days(self):
+        p = self.resolve("year", "2026-03-31", "2026-12-07")
+        self.assertEqual((p["start"], p["end"], p["partial"]), (self.D("2026-01-01"), self.D("2026-12-07"), True))
+        self.assertEqual(p["prev"], (self.D("2025-01-01"), self.D("2025-12-07")))
+        p = self.resolve("year", "2026-03-31", "2027-01-05")       # early January: last year
+        self.assertEqual((p["start"], p["end"], p["partial"]), (self.D("2026-01-01"), self.D("2026-12-31"), False))
+        p = self.resolve("all", "2026-03-31", "2026-12-07")
+        self.assertEqual((p["start"], p["prev"]), (self.D("2026-03-31"), None))
+        p = self.resolve("days", "2026-03-31", "2026-12-07", days=30)
+        self.assertEqual((p["start"], p["prev"]), (self.D("2026-11-08"), (self.D("2026-10-09"), self.D("2026-11-07"))))
+        with self.assertRaises(ValueError):
+            self.resolve("quarter", "2026-03-31", "2026-12-07")
+
+    def test_weekly_sums_and_dates(self):
+        self.assertEqual(wrapped.weekly_sums(list(range(10))), [sum(range(3, 10))])
+        self.assertEqual(wrapped.fmt_range(self.D("2026-11-01"), self.D("2026-11-30"), "fr"), "1er nov. – 30 nov. 2026")
+        self.assertEqual(wrapped.fmt_range(self.D("2026-03-31"), self.D("2026-12-07"), "en"), "Mar 31 – Dec 7, 2026")
+        self.assertEqual(wrapped.fmt_int(12345, "fr"), "12\u202f345")
 
 
 class ReviewsTest(unittest.TestCase):
@@ -312,6 +424,21 @@ class CliPackTest(unittest.TestCase):
         cache = os.path.join(self.cfg.data_dir, "_lookup", "bundles.json")
         with open(cache) as f:
             self.assertEqual(json.load(f), {"com.example.notes": "Example Notes"})
+
+    def test_wrapped_periods_and_story_command(self):
+        out = io.StringIO()
+        folder = os.path.join(self.tmp, "w")
+        with redirect_stdout(out):
+            self.assertEqual(main(["wrapped", "--config", self.path, "--no-png", "--year", "2026", "--story",
+                                   "--percent-only", "--lang", "fr", "--out", folder]), 0)
+            self.assertEqual(main(["wrapped", "--config", self.path, "--no-png", "--month", "2026-13"]), 2)
+            self.assertEqual(main(["wrapped", "--config", self.path, "--no-png", "--year", "2030"]), 1)
+        text = out.getvalue()
+        self.assertIn("wrapped-2026-fr.html", text)
+        self.assertIn("story: ", text)
+        self.assertTrue(os.path.exists(os.path.join(folder, "wrapped-2026-fr-story-1.svg")))
+        self.assertIn('"kind": "year"', text)
+        self.assertIn("No card:", text)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 import base64
+import datetime
 import io
 import json
 import os
@@ -190,12 +191,40 @@ class FetchHelpersTest(unittest.TestCase):
         def fake(path, params):
             if path == "search":
                 return {"results": [{"trackId": 1}, {"trackId": 2}, {"trackId": int(APP)}]}
-            return {"results": [{"userRatingCount": 7, "averageUserRating": 4.71}]} if params["country"] == "us" else {"results": []}
+            if params["country"] == "us":
+                return {"results": [{"userRatingCount": 7, "averageUserRating": 4.71, "releaseDate": "2025-06-02T07:00:00Z"}]}
+            return {"results": [{"releaseDate": "2025-10-04T07:00:00Z"}]}    # reached other storefronts later
 
         out = fetch.fetch_ranks(cfg, cfg.apps[0], log=lambda s: None, today="2026-01-21", sleep=lambda s: None, get=fake)
         self.assertEqual(out["keywords"], {"us:demo": 3})
         self.assertEqual(out["ratings"], {"us": [7, 4.71]})
+        self.assertEqual(out["released"], "2025-06-02")
+        self.assertEqual(report.AppData(cfg, cfg.apps[0]).released, "2025-06-02")
         self.assertTrue(os.path.exists(os.path.join(cfg.app_dir(APP), "ranks", "2026-01-21.json")))
+        shutil.rmtree(tmp)
+
+
+class SalesHistoryTest(unittest.TestCase):
+    def test_days_override_and_no_sale_days(self):
+        tmp = tempfile.mkdtemp()
+        cfg = config.load(make_config(tmp, sales_days=3), env={})
+
+        class NoSales:
+            asked = []
+
+            def get(self, path, **kw):
+                self.asked.append(path)
+                raise client.APIError(404, "There were no sales for the date specified.")
+
+        now = datetime.datetime(2026, 1, 21, 18, 0, tzinfo=datetime.timezone.utc)
+        fake = NoSales()
+        fetch.fetch_sales(cfg, fake, log=lambda s: None, now=now)
+        self.assertEqual(len(fake.asked), 3)
+        fetch.fetch_sales(cfg, fake, log=lambda s: None, now=now, days=10)   # only the 7 older days are asked
+        self.assertEqual(len(fake.asked), 10)
+        self.assertEqual(len([n for n in os.listdir(cfg.sales_dir()) if n.endswith(".none")]), 10)
+        fetch.fetch_sales(cfg, fake, log=lambda s: None, now=now, days=999)    # Apple keeps 365 days
+        self.assertEqual(len(fake.asked), 365)
         shutil.rmtree(tmp)
 
 

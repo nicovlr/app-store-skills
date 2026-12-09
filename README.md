@@ -10,6 +10,9 @@ They run on your Mac, read-only, with nothing to install but the skills.
      alt="Claude answers 'Where do my users come from?' for the app Swiped: 54 % of new users came from links in another app, named by Apple as ChatGPT; 42 % from App Store search; search users deleted the app within 7 days more often, 24 % vs 11 %, not significant yet. A chart shows the share of first-time downloads by source, 7-day rolling, with links in other apps around 52 to 58 %."></a>
 </p>
 
+**It's Wrapped season.** Ask Claude for *"my App Store Wrapped 2026"*: a card and a 5-slide story built from
+your own App Store Connect data, in percentages, [like this one](#a-real-example-swiped).
+
 ## Install
 
 ```
@@ -45,7 +48,7 @@ the other agents load the same SKILL.md files and plain `python3` commands, but 
 |---|---|---|
 | "How is my app doing?" | `app-store-audit` | Downloads vs the previous period, sources, next-day / day-7 / day-14 return, deletions, sessions, ranks, ratings, unanswered reviews. With the caveats Apple doesn't print. |
 | "Which AI sends me users?" | `ai-referrals` | The referring apps and websites Apple names (ChatGPT, Claude, Gemini, Perplexity...), and how much of the traffic those names cover. |
-| "Make me a card to share" | `app-store-wrapped` | A 1080×1350 PNG, SVG and HTML card in percentages only, for #buildinpublic. |
+| "Make my App Store Wrapped 2026" | `app-store-wrapped` | A card (1080×1350) and a 3-5 slide story (1080×1920) for a week, a month, a year or since launch. Percentages only unless you ask for counts. |
 | "Answer my reviews" / "What do users complain about?" | `review-replies` | Complaint themes with counts and review ids, for your app or any competitor (public reviews, with versions). Reply drafts, posted only after your OK on the exact text. |
 | "Where do I rank for 'photo cleaner'?" | `aso-keywords` | Rank, how crowded the term is, who holds it. A lint of your keyword field in every locale against Apple's own rules. |
 | "Write the release notes" | `release-notes` | What's New for every App Store locale, from your git commits, checked for length and untranslated copies. |
@@ -69,11 +72,21 @@ the other agents load the same SKILL.md files and plain `python3` commands, but 
   (Apple counts plurals as duplicates): characters to reuse.
 
 <p align="center">
-  <img src="docs/images/swiped-wrapped.png" width="420" alt="App Store Wrapped card for Swiped, last 30 days: 54 % of new users came from links in other apps, top referrer named by Apple ChatGPT; +1058 % new downloads vs the 30 days before; 30 % come back the next day; 8 % still open it on day 7; sources: links in other apps 54 %, App Store search 42 %, App Store browse 3 %, links on websites 2 %; a curve of first-time downloads indexed to its peak.">
+  <img src="docs/images/swiped-wrapped-2026.png" width="420" alt="App Store Wrapped 2026 card for Swiped, March 31 to December 7, since launch, so far: 54 % of new users came from links in other apps, top referrer named by Apple ChatGPT; best month November, 69 % of the downloads; 30 % come back the next day; 8 % still open it on day 7; sources from November 16: links in other apps 54 %, App Store search 42 %, App Store browse 3 %, links on websites 2 %; weekly first-time downloads indexed to their peak, flat until October, then a steep rise.">
   <img src="docs/images/swiped-deletions.svg" width="460" alt="Bar chart: deleted within 7 days, App Store search 24 %, links in other apps (ChatGPT) 11 %, all sources 16 %. Fisher exact test p = 0.025, Bonferroni threshold 0.013: not significant yet.">
 </p>
 
-The card above is the `app-store-wrapped` output, unedited.
+The card above is `wrapped --year 2026` output, unedited. It says what it can't cover: sources and return
+rates start in mid-November, the day the Analytics Reports were requested. The same data as a story
+(`--story`, 1080×1920):
+
+<p align="center">
+  <img src="docs/images/wrapped-2026/story-1.png" width="150" alt="Story slide 1: App Store Wrapped 2026, Swiped, March 31 to December 7, since launch, with the weekly downloads curve.">
+  <img src="docs/images/wrapped-2026/story-2.png" width="150" alt="Story slide 2: 54 % of new users came from links in other apps. Top referrer named by Apple: ChatGPT.">
+  <img src="docs/images/wrapped-2026/story-3.png" width="150" alt="Story slide 3: downloads over time, weekly, peak = 100; best month November, 69 % of the downloads.">
+  <img src="docs/images/wrapped-2026/story-4.png" width="150" alt="Story slide 4: where new users come from since November 16 (54 %, 42 %, 3 %, 2 %); 30 % come back the next day, 8 % on day 7.">
+  <img src="docs/images/wrapped-2026/story-5.png" width="150" alt="Story slide 5: made with app-store-skills, github.com/nicovlr/app-store-skills.">
+</p>
 
 ## Numbers worth knowing
 
@@ -139,7 +152,7 @@ S=~/.claude/skills/app-store-audit/scripts/audit.py
 python3 -I $S fetch                          # what is new: sales, analytics, ranks, reviews
 python3 -I $S report                         # the audit, as markdown
 python3 -I $S referrers                      # who sends you users
-python3 -I $S wrapped --lang fr              # the shareable card (en or fr)
+python3 -I $S wrapped --year 2026 --story    # Wrapped 2026: card + story (--month, --week, --period all)
 python3 -I $S reviews --store 6448311069     # any app's public reviews, here ChatGPT's
 python3 -I $S keywords lint                  # your keyword field, every locale
 python3 -I $S keywords check "photo cleaner" --country us,fr

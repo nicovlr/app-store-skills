@@ -80,6 +80,9 @@ class AppData:
         self.reviews = read_json(os.path.join(self.dir, "reviews.json"))
         self.versions = read_json(os.path.join(self.dir, "versions.json"))
         self.ranks = self._snapshots()
+        # first release date, from the public lookup saved with the ranks (None until `fetch` has run)
+        self.released = next((snap.get("released") for _, snap in reversed(self.ranks)
+                              if isinstance(snap, dict) and snap.get("released")), None)
 
     def _snapshots(self) -> List[Tuple[str, dict]]:
         folder = os.path.join(self.dir, "ranks")

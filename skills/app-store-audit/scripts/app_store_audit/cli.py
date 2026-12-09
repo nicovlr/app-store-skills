@@ -149,7 +149,7 @@ def cmd_fetch(cfg, args) -> int:
     status = 0
     if "sales" in parts:
         try:
-            fetch.fetch_sales(cfg, reports_client)
+            fetch.fetch_sales(cfg, reports_client, days=args.sales_days)
         except APIError as error:
             print(f"sales: {error}")
             status = 1
@@ -227,9 +227,18 @@ def cmd_referrers(cfg, args) -> int:
 
 def cmd_wrapped(cfg, args) -> int:
     app = one_app(cfg, args.app)
-    paths = wrapped.write(cfg, app, days=args.days or 30, absolute=args.absolute, lang=args.lang,
-                          out_dir=args.out, png=not args.no_png)
+    period = args.period or ("week" if args.week else "month" if args.month else "year" if args.year else "days")
+    try:
+        paths = wrapped.write(cfg, app, days=args.days or 30, absolute=args.absolute and not args.percent_only,
+                              lang=args.lang, out_dir=args.out, png=not args.no_png, period=period, week=args.week,
+                              month=args.month, year=args.year, with_story=args.story)
+    except ValueError as error:   # a malformed --week / --month
+        print(f"wrapped: {error}")
+        return 2
     card = paths.pop("card")
+    if card.get("error"):
+        print(f"No card: {card['error']}.")
+        return 1
     if not card.get("end"):
         print("No download data on disk yet: run `fetch` first.")
         return 1
@@ -240,9 +249,18 @@ def cmd_wrapped(cfg, args) -> int:
     else:
         print("png:  not rendered (no Chrome, Chromium, Edge or Brave found, and no Quick Look): open the HTML file "
               "and press \"Save PNG\".")
-    shown = {"headline": card.get("headline"), "tiles": card.get("tiles"),
+    if paths["story"]:
+        story = paths["story"]
+        print(f"story: {story['html']} ({len(story['svgs'])} slides, 1080x1920)")
+        for png in story["pngs"]:
+            print(f"  {png}")
+    shown = {"period": {"kind": card.get("kind"), "start": card.get("start"), "end": card.get("end"),
+                        "clock": card.get("clock"), "partial": card.get("partial"),
+                        "since_launch": card.get("since_launch"), "data_since": card.get("since")},
+             "headline": card.get("headline"), "tiles": card.get("all_tiles"),
              "sources": [{"label": s["label"], "share": round(s["share"], 3)} for s in card.get("sources", [])],
-             "period": [card.get("start"), card.get("end"), card.get("clock")]}
+             "sources_window": card.get("sources_window"), "return_window": card.get("return_window"),
+             "notes": card.get("notes")}
     print(report.to_json(shown))
     return 0
 
@@ -423,6 +441,7 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("fetch", help="download sales, analytics reports, ranks, reviews into the data folder")
     s.add_argument("--app")
     s.add_argument("--only", help="comma list among sales,analytics,ranks,reviews")
+    s.add_argument("--sales-days", type=int, help="days of sales history for this run (1-365, default: config)")
     s = sub.add_parser("report", help="write the markdown report")
     s.add_argument("--app")
     s.add_argument("--stdout", action="store_true", help="also print the report")
@@ -435,11 +454,18 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--days", type=int)
     s.add_argument("--json", action="store_true")
     s.add_argument("--percent-only", action="store_true", help="shares only, no counts")
-    s = sub.add_parser("wrapped", help="shareable card (HTML, SVG, PNG 1080x1350), percentages only by default")
+    s = sub.add_parser("wrapped", help="shareable card (1080x1350) and story (1080x1920) for a week, a month, a year "
+                                       "or since launch; percentages only by default")
     s.add_argument("--app")
-    s.add_argument("--days", type=int)
+    s.add_argument("--period", choices=wrapped.PERIODS, help="days (default, with --days), week, month, year, all")
+    s.add_argument("--days", type=int, help="for --period days (default 30)")
+    s.add_argument("--week", help="ISO week, e.g. 2026-W48 (default: the last complete week)")
+    s.add_argument("--month", help="e.g. 2026-11 (default: the last complete month)")
+    s.add_argument("--year", type=int, help="e.g. 2026 (default: this year so far)")
+    s.add_argument("--story", action="store_true", help="also write a 3-5 slide story, 1080x1920")
     s.add_argument("--lang", choices=sorted(wrapped.TEXT), default="en")
     s.add_argument("--absolute", action="store_true", help="also show counts")
+    s.add_argument("--percent-only", action="store_true", help="percentages, indices and shares only (the default)")
     s.add_argument("--out", help="output folder (default: <data>/<app>/wrapped)")
     s.add_argument("--no-png", action="store_true")
     s = sub.add_parser("reviews", help="your reviews (reply status) or any app's public reviews, with complaint signals")

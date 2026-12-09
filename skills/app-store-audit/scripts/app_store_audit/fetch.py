@@ -77,15 +77,17 @@ def sales_query(vendor: str, date: dt.date) -> str:
         "filter[vendorNumber]": vendor, "filter[reportDate]": date.isoformat()})
 
 
-def fetch_sales(cfg, client: Client, log: Log = print, now: Optional[dt.datetime] = None) -> dict:
+def fetch_sales(cfg, client: Client, log: Log = print, now: Optional[dt.datetime] = None,
+                days: Optional[int] = None) -> dict:
     """Daily SALES/SUMMARY reports (Pacific days, all apps of the account) -> <data>/_sales/<vendor>/<day>.tsv.
-    A day without any sale for the whole account is stored as <day>.none so it is not asked again."""
+    A day without any sale for the whole account is stored as <day>.none so it is not asked again.
+    `days` overrides the configured `sales_days` for this run (Apple keeps 365 days)."""
     if not cfg.vendor_number:
         log("sales: no vendor_number configured -> skipped")
         return {"status": "skipped"}
     folder = ensure_dir(cfg.sales_dir())
     last = analysis.pacific_yesterday(now)
-    first = last - dt.timedelta(days=cfg.sales_days - 1)
+    first = last - dt.timedelta(days=max(1, min(365, days or cfg.sales_days)) - 1)
     stats = {"status": "ok", "fetched": 0, "empty": 0, "not_yet": [], "missing": [], "last": last.isoformat()}
     for date in analysis.days_between(first, last):
         stem = os.path.join(folder, date.isoformat())
@@ -227,7 +229,7 @@ def read_url_json(url: str, timeout: int = 60, attempts: int = 3, sleep=time.sle
     403 or 429 when the roughly 20 calls a minute are exceeded)."""
     if not url.startswith("https://itunes.apple.com/"):
         raise ValueError("only itunes.apple.com is read without a key")
-    req = urllib.request.Request(url, headers={"User-Agent": "app-store-skills/0.2"})
+    req = urllib.request.Request(url, headers={"User-Agent": "app-store-skills/0.3"})
     for attempt in range(attempts):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as response:
@@ -266,6 +268,8 @@ def fetch_ranks(cfg, app, log: Log = print, today: Optional[str] = None, sleep=t
     for country in storefronts:
         try:
             result = (get("lookup", {"id": app.app_id, "country": country}).get("results") or [{}])[0]
+            if result.get("releaseDate"):   # the date it reached each storefront: keep the earliest
+                out["released"] = min(out.get("released") or "9999", result["releaseDate"][:10])
             if result.get("userRatingCount"):
                 out["ratings"][country] = [result["userRatingCount"], round(result.get("averageUserRating") or 0, 2)]
         except Exception:

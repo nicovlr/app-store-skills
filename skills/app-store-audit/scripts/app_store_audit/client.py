@@ -19,7 +19,7 @@ import urllib.request
 from typing import Iterator, Optional
 
 API = "https://api.appstoreconnect.apple.com"
-USER_AGENT = "app-store-skills/0.2"
+USER_AGENT = "app-store-skills/0.3"
 
 
 class APIError(Exception):
