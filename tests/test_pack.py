@@ -14,7 +14,7 @@ from contextlib import redirect_stdout
 from tests import FIXTURES
 from tests.test_pipeline import APP, make_config
 from app_store_audit import analysis as A
-from app_store_audit import config, keywords, launch, notes, referrers, report, reviews, wrapped
+from app_store_audit import browser, config, keywords, launch, motion, notes, referrers, report, reviews, wrapped
 from app_store_audit.cli import main
 
 D = dt.date.fromisoformat
@@ -89,6 +89,23 @@ def assert_percent_only(test, svg_text):
             test.assertTrue("%" in t or re.search(r"(20\d\d|DAYS|JOURS|days|jours|day|WEEK|SEMAINE|Week|Semaine|J7|=)", t), t)
 
 
+def assert_film_percent_only(test, data):
+    """The same rule for an animated film: every text is checked, and every number it counts up to is a %."""
+    def walk(node, key=""):
+        if isinstance(node, dict):
+            if "num" in node:
+                test.assertEqual(node.get("suffix"), "%", node)
+            for k, v in node.items():
+                if k != "ui":                       # button labels such as "Save video (MP4)"
+                    walk(v, k)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v, key)
+        elif isinstance(node, str) and key not in ("accent", "repo", "file", "film", "lang"):
+            assert_percent_only(test, f">{node}</t")
+    walk(data)
+
+
 class WrappedTest(unittest.TestCase):
     def setUp(self):
         self.tmp, self.path, self.cfg = loaded_config()
@@ -123,9 +140,14 @@ class WrappedTest(unittest.TestCase):
         self.assertTrue(os.path.exists(paths["html"]) and paths["html"].endswith("wrapped-last3-2026-01-07-fr.html"))
         with open(paths["html"], encoding="utf-8") as f:
             page = f.read()
-        self.assertIn("Save PNG", page)
+        self.assertIn("Enregistrer le PNG", page)
         self.assertIn("D'où viennent", page)
+        self.assertIn('<canvas id="film" width="1080" height="1350">', page)
+        self.assertIn("function encode(", page)            # the page can make the MP4 itself
         self.assertIsNone(paths["png"])
+        self.assertIsNone(paths["mp4"])
+        with open(paths["svg"], encoding="utf-8") as f:
+            assert_percent_only(self, f.read())
 
     def test_month_card_without_sales_says_since_when(self):
         self.cfg.vendor_number = ""          # Analytics only: downloads on Jan 9-11 (UTC)
@@ -163,24 +185,77 @@ class WrappedTest(unittest.TestCase):
         self.assertEqual(card["tiles"][0]["value"], str(card["downloads"]["now"]))
         self.assertEqual(card["kicker"], "APP STORE WRAPPED · ALL YOUR DATA")
 
-    def test_story_slides(self):
+    def test_story_film(self):
         self.cfg.vendor_number = ""
         card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="month", lang="en")
-        slides = wrapped.story(card)
-        self.assertTrue(3 <= len(slides) <= 5, len(slides))
-        for slide in slides:
-            self.assertIn('width="1080" height="1920"', slide)
-            assert_percent_only(self, slide)
-        self.assertIn(">January</text>", slides[0])          # the big title wraps: "January" / "2026"
-        self.assertIn(">2026</text>", slides[0])
-        self.assertIn(wrapped.REPO, slides[-1])
-        page = wrapped.story_html(card, slides)
-        self.assertEqual(page.count('class="slide'), len(slides))
+        film = motion.film_data(card, "story")
+        self.assertTrue(3 <= motion.scene_count(film) <= 5, motion.scene_count(film))
+        self.assertEqual((film["width"], film["height"]), (1080, 1920))
+        self.assertEqual(film["intro"]["big"], "Jan 2026")
+        self.assertEqual(film["folio"]["right"], "APP STORE WRAPPED JANUARY 2026")
+        self.assertEqual(film["repo"], wrapped.REPO)
+        assert_film_percent_only(self, film)
+        assert_film_percent_only(self, motion.film_data(card, "card"))
+        page = motion.page(card, film)
+        self.assertEqual(page.count("<span><i></i></span>"), motion.scene_count(film))
+        self.assertNotIn("</script><", page.split('id="wrapped-data">')[1].split("</script>")[0] + "x")
         out = os.path.join(self.tmp, "story")
         paths = wrapped.write(self.cfg, self.cfg.apps[0], period="month", out_dir=out, png=False, with_story=True)
         self.assertTrue(paths["html"].endswith("wrapped-2026-01.html"))
-        self.assertEqual(len(paths["story"]["svgs"]), len(slides))
+        self.assertEqual(paths["story"]["scenes"], motion.scene_count(film))
         self.assertTrue(os.path.exists(paths["story"]["html"]))
+
+    def test_year_film_positions(self):
+        ranks = os.path.join(self.cfg.app_dir(APP), "ranks")
+        os.makedirs(ranks)
+        with open(os.path.join(ranks, "2026-01-12.json"), "w") as f:
+            json.dump({"date": "2026-01-12", "keywords": {}, "ratings": {}, "released": "2026-01-06"}, f)
+        card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="year", lang="fr")
+        self.assertEqual(len(card["curve_x"]), len(card["curve"]))
+        self.assertEqual(card["curve_x"], sorted(card["curve_x"]))
+        self.assertTrue(0 <= card["curve_x"][0] and card["curve_x"][-1] == 1.0)
+        film = motion.film_data(card, "story")
+        self.assertEqual(film["intro"]["big"], "2026")
+        self.assertEqual(film["outro"]["head"], ["Faites", "le vôtre."])
+        self.assertIsNone(film["growth"])                   # two days of data: too short for a curve
+        assert_film_percent_only(self, film)
+
+    def test_counter_and_ticks(self):
+        self.assertEqual(motion.counter("54 %"), {"num": 54.0, "prefix": "", "suffix": "%", "decimals": 0})
+        self.assertEqual(motion.counter("+1434 %")["prefix"], "+")
+        self.assertEqual(motion.counter("−12 %")["prefix"], "−")
+        self.assertEqual(motion.counter("Nov"), {"text": "Nov"})
+        card = {"lang": "en", "kind": "year"}
+        span = [dt.date(2026, 3, 31), dt.date(2026, 12, 7)]
+        labels = [tk["label"] for tk in motion.ticks(card, span)]
+        self.assertEqual(labels, ["Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
+        self.assertEqual(motion.fraction(dt.date(2026, 12, 7), span), 1.0)
+        self.assertEqual([tk["label"] for tk in motion.ticks({"lang": "en", "kind": "month"},
+                                                            [dt.date(2026, 11, 1), dt.date(2026, 11, 30)])],
+                         ["Nov 1", "Nov 30"])
+        self.assertEqual(motion.tight({"a": ["69 % of"]}), {"a": ["69\u202f% of"]})
+
+    def test_write_with_a_browser(self):
+        """The browser saves one PNG per scene and an MP4 per film; a failed export falls back to the static card."""
+        def fake_export(jobs, video=True):
+            for job in jobs:
+                job["made_pngs"] = job["pngs"]
+                job["made_mp4"] = job["mp4"] if video else None
+            return {"error": None}
+        out = os.path.join(self.tmp, "browser")
+        paths = wrapped.write(self.cfg, self.cfg.apps[0], period="month", out_dir=out, with_story=True,
+                              export=fake_export, accent="#00AA55")
+        self.assertTrue(paths["png"].endswith("wrapped-2026-01.png"))
+        self.assertTrue(paths["mp4"].endswith("wrapped-2026-01.mp4"))
+        self.assertEqual(len(paths["story"]["pngs"]), paths["story"]["scenes"])
+        self.assertTrue(paths["story"]["mp4"].endswith("-story.mp4"))
+        with open(paths["html"], encoding="utf-8") as f:
+            self.assertIn('"accent": "#00AA55"', f.read())
+        paths = wrapped.write(self.cfg, self.cfg.apps[0], period="month", out_dir=out, video=False,
+                              export=fake_export, accent="red")             # not #RRGGBB: the default
+        self.assertIsNone(paths["mp4"])
+        with open(paths["svg"], encoding="utf-8") as f:
+            self.assertIn(wrapped.ACCENT, f.read())
 
     def test_png_size_reader(self):
         path = os.path.join(self.tmp, "x.png")
@@ -188,6 +263,54 @@ class WrappedTest(unittest.TestCase):
             f.write(b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" + (1080).to_bytes(4, "big") + (1350).to_bytes(4, "big"))
         self.assertEqual(wrapped.png_size(path), (1080, 1350))
         self.assertIsNone(wrapped.png_size(os.path.join(self.tmp, "missing.png")))
+
+
+class BrowserPipeTest(unittest.TestCase):
+    """The DevTools messages over the two pipes, without starting a browser."""
+
+    def make(self):
+        b = browser.Browser.__new__(browser.Browser)
+        to_browser_r, b._out = os.pipe()
+        b._in, from_browser_w = os.pipe()
+        b._buf, b._seen, b._id, b.session, b.timeout = bytearray(), 0, 0, "S1", 5
+        return b, to_browser_r, from_browser_w
+
+    def test_call_skips_events_and_matches_its_id(self):
+        b, sent, reply = self.make()
+        try:
+            os.write(reply, b'{"method":"Page.loadEventFired"}\0{"id":7,"result":{}}\0')
+            os.write(reply, b'{"id":1,"result":{"result":{"value":42}}}\0')
+            self.assertEqual(b.evaluate("6*7"), 42)
+            message = json.loads(os.read(sent, 4096).split(b"\0")[0])
+            self.assertEqual((message["id"], message["method"], message["sessionId"]), (1, "Runtime.evaluate", "S1"))
+            self.assertTrue(message["params"]["awaitPromise"])
+            big = "x" * 3_000_000                 # a video arrives as one long message, in many reads
+            os.set_blocking(reply, True)
+            import threading
+            writer = threading.Thread(target=lambda: os.write(reply, json.dumps(
+                {"id": 2, "result": {"result": {"value": big}}}).encode() + b"\0"))
+            writer.start()
+            self.assertEqual(len(b.evaluate("video()")), len(big))
+            writer.join()
+            os.write(reply, b'{"id":3,"error":{"message":"No target"}}\0')
+            with self.assertRaises(browser.BrowserError):
+                b.call("Page.navigate")
+            os.write(reply, b'{"id":4,"result":{"exceptionDetails":{"text":"boom"}}}\0')
+            with self.assertRaises(browser.BrowserError):
+                b.evaluate("throw 1")
+        finally:
+            for fd in (b._out, b._in, sent, reply):
+                os.close(fd)
+
+    def test_frames_and_timeout(self):
+        self.assertEqual(browser.frames(b'{"id":1}\0{"id":2}\0'), [{"id": 1}, {"id": 2}])
+        b, sent, reply = self.make()
+        try:
+            with self.assertRaises(browser.BrowserError):
+                b.call("Browser.getVersion", timeout=0.2)
+        finally:
+            for fd in (b._out, b._in, sent, reply):
+                os.close(fd)
 
 
 class PeriodTest(unittest.TestCase):
@@ -436,7 +559,9 @@ class CliPackTest(unittest.TestCase):
         text = out.getvalue()
         self.assertIn("wrapped-2026-fr.html", text)
         self.assertIn("story: ", text)
-        self.assertTrue(os.path.exists(os.path.join(folder, "wrapped-2026-fr-story-1.svg")))
+        self.assertTrue(os.path.exists(os.path.join(folder, "wrapped-2026-fr-story.html")))
+        self.assertRegex(text, r"story: .*wrapped-2026-fr-story\.html \(\d scenes, 1080x1920\)")
+        self.assertIn("png:   not rendered (--no-png)", text)
         self.assertIn('"kind": "year"', text)
         self.assertIn("No card:", text)
 

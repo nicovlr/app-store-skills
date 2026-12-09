@@ -231,7 +231,8 @@ def cmd_wrapped(cfg, args) -> int:
     try:
         paths = wrapped.write(cfg, app, days=args.days or 30, absolute=args.absolute and not args.percent_only,
                               lang=args.lang, out_dir=args.out, png=not args.no_png, period=period, week=args.week,
-                              month=args.month, year=args.year, with_story=args.story)
+                              month=args.month, year=args.year, with_story=args.story, video=not args.no_video,
+                              accent=args.accent)
     except ValueError as error:   # a malformed --week / --month
         print(f"wrapped: {error}")
         return 2
@@ -242,18 +243,26 @@ def cmd_wrapped(cfg, args) -> int:
     if not card.get("end"):
         print("No download data on disk yet: run `fetch` first.")
         return 1
-    print(f"card: {paths['html']}")
-    print(f"svg:  {paths['svg']}")
+    print(f"card:  {paths['html']} (animated; open it to play, or to save the PNG and the MP4)")
+    print(f"svg:   {paths['svg']} (static)")
     if paths["png"]:
-        print(f"png:  {paths['png']} (1080x1350, {paths['png_method']})")
+        print(f"png:   {paths['png']} (1080x1350, {paths['png_method']})")
+    elif args.no_png:
+        print("png:   not rendered (--no-png)")
     else:
-        print("png:  not rendered (no Chrome, Chromium, Edge or Brave found, and no Quick Look): open the HTML file "
+        print("png:   not rendered (no Chrome, Chromium, Edge or Brave found, and no Quick Look): open the HTML page "
               "and press \"Save PNG\".")
+    if paths["mp4"]:
+        print(f"video: {paths['mp4']} (1080x1350, H.264)")
     if paths["story"]:
         story = paths["story"]
-        print(f"story: {story['html']} ({len(story['svgs'])} slides, 1080x1920)")
+        print(f"story: {story['html']} ({story['scenes']} scenes, 1080x1920)")
         for png in story["pngs"]:
             print(f"  {png}")
+        if story["mp4"]:
+            print(f"  {story['mp4']} (video, H.264)")
+    if paths["export_error"]:
+        print(f"(the browser could not save every file: {paths['export_error']}; the HTML pages can)")
     shown = {"period": {"kind": card.get("kind"), "start": card.get("start"), "end": card.get("end"),
                         "clock": card.get("clock"), "partial": card.get("partial"),
                         "since_launch": card.get("since_launch"), "data_since": card.get("since")},
@@ -462,12 +471,14 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--week", help="ISO week, e.g. 2026-W48 (default: the last complete week)")
     s.add_argument("--month", help="e.g. 2026-11 (default: the last complete month)")
     s.add_argument("--year", type=int, help="e.g. 2026 (default: this year so far)")
-    s.add_argument("--story", action="store_true", help="also write a 3-5 slide story, 1080x1920")
+    s.add_argument("--story", action="store_true", help="also write the 3-5 scene story, 1080x1920")
     s.add_argument("--lang", choices=sorted(wrapped.TEXT), default="en")
     s.add_argument("--absolute", action="store_true", help="also show counts")
     s.add_argument("--percent-only", action="store_true", help="percentages, indices and shares only (the default)")
     s.add_argument("--out", help="output folder (default: <data>/<app>/wrapped)")
-    s.add_argument("--no-png", action="store_true")
+    s.add_argument("--no-png", action="store_true", help="write the pages only (no browser)")
+    s.add_argument("--no-video", action="store_true", help="skip the MP4 files")
+    s.add_argument("--accent", help="accent colour as #RRGGBB (default #FF4B1F)")
     s = sub.add_parser("reviews", help="your reviews (reply status) or any app's public reviews, with complaint signals")
     s.add_argument("--app")
     s.add_argument("--store", help="public reviews of any app id (a competitor, or yours with versions)")

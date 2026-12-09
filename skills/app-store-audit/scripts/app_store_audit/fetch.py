@@ -229,7 +229,7 @@ def read_url_json(url: str, timeout: int = 60, attempts: int = 3, sleep=time.sle
     403 or 429 when the roughly 20 calls a minute are exceeded)."""
     if not url.startswith("https://itunes.apple.com/"):
         raise ValueError("only itunes.apple.com is read without a key")
-    req = urllib.request.Request(url, headers={"User-Agent": "app-store-skills/0.3"})
+    req = urllib.request.Request(url, headers={"User-Agent": "app-store-skills/0.4"})
     for attempt in range(attempts):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as response:

@@ -2,8 +2,8 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "app-store-skills",
   "displayName": "App Store Skills",
-  "version": "0.3.0",
-  "description": "Seven skills for iOS and macOS developers, built on official App Store Connect data: an honest audit, which AI assistant sends you users, an App Store Wrapped card and story for a week, a month or a year, in percentages, review replies and complaint themes, keyword ranks and keyword-field lint, release notes for every locale, launch posts. Local, read-only, Python standard library only.",
+  "version": "0.4.0",
+  "description": "Seven skills for iOS and macOS developers, built on official App Store Connect data: an honest audit, which AI assistant sends you users, an animated App Store Wrapped (MP4 and PNG) for a week, a month or a year, in percentages, review replies and complaint themes, keyword ranks and keyword-field lint, release notes for every locale, launch posts. Local, read-only, Python standard library only.",
   "author": {
     "name": "nicovlr",
     "url": "https://github.com/nicovlr"

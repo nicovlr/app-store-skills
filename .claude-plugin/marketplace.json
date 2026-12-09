@@ -9,7 +9,7 @@
     {
       "name": "app-store-skills",
       "source": "./",
-      "description": "Seven skills on official App Store Connect data: audit, which AI sends you users, App Store Wrapped card and story, review replies, keywords, release notes, launch posts. Local and read-only."
+      "description": "Seven skills on official App Store Connect data: audit, which AI sends you users, an animated App Store Wrapped, review replies, keywords, release notes, launch posts. Local and read-only."
     }
   ]
 }
