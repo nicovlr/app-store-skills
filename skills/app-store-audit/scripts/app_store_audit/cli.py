@@ -247,6 +247,8 @@ def cmd_wrapped(cfg, args) -> int:
                               lang=args.lang, out_dir=args.out, png=not args.no_png, period=period, week=args.week,
                               month=args.month, year=args.year, with_story=args.story, video=not args.no_video,
                               accent=args.accent, icon=args.icon)
+    except fetch.DataError:
+        raise
     except ValueError as error:   # a malformed --week / --month
         print(f"wrapped: {error}")
         return 2
@@ -311,6 +313,7 @@ def cmd_reviews(cfg, args) -> int:
             print(f"(could not refresh reviews from App Store Connect: {error}; using the last fetched copy)")
         if items is None:
             items = fetch.read_json(os.path.join(cfg.app_dir(app.app_id), "reviews.json"))
+            items = [r for r in items if isinstance(r, dict)] if isinstance(items, list) else None
         if items is None:
             print("No reviews on disk: run `fetch --only reviews` first.")
             return 1

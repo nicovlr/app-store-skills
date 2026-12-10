@@ -225,7 +225,15 @@
     });
   }
   function wrap(s, maxW, size, w, weight) {
-    var words = String(s).split(' '), lines = [], cur = '';
+    var words = [], lines = [], cur = '';
+    String(s).split(' ').forEach(function (wd) {      // a word wider than the line breaks between its letters
+      if (widthOf(wd, size, w, weight || 800) <= maxW) { words.push(wd); return; }
+      var part = '';
+      graphemes(wd).forEach(function (g) {
+        if (part && widthOf(part + g, size, w, weight || 800) > maxW) { words.push(part); part = g; } else part += g;
+      });
+      if (part) words.push(part);
+    });
     words.forEach(function (wd) {
       var t = cur ? cur + ' ' + wd : wd;
       if (widthOf(t, size, w, weight || 800) > maxW && cur) { lines.push(cur); cur = wd; } else cur = t;
@@ -330,10 +338,12 @@
     return Array.from(s);
   }
   // scripts whose letters join, or that run right to left: drawn as whole words, never one letter at a time
-  var JOINED = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0EFF\u0F00-\u109F\u1780-\u17FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+  var JOINED = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0EFF\u0F00-\u109F\u1780-\u18AF\uFB1D-\uFDFF\uFE70-\uFEFC]/;
+  // a letter or a digit, in any script (built at run time: a browser without \p{} keeps the page)
+  var LETTER = (function () { try { return new RegExp('[\\p{L}\\p{N}]', 'u'); } catch (e) { return /[0-9A-Za-z\u00C0-\u024F\u0370-\u052F\u3040-\u9FFF\uAC00-\uD7AF]/; } })();
   function initial() {
     var g = graphemes(String(D.intro.app || '').trim());
-    var ch = g.filter(function (x) { return /[\p{L}\p{N}]/u.test(x); })[0] || g[0] || 'A';
+    var ch = g.filter(function (x) { return LETTER.test(x); })[0] || g[0] || 'A';
     return ch.toLocaleUpperCase(D.lang);
   }
   function drawIcon(cx, cy, size, rot, sc, o) {
@@ -395,7 +405,7 @@
     var name = D.intro.app || '', big = String(D.intro.big || '');
     var cues = [[0.05, 'whoosh'], [0.55, 'slap'], [0.62, 'thunk'], [1.05, 'pop'], [1.3, 'slap']];
     // one letter after the other, all of them down within the scene however long the name
-    var letters = JOINED.test(name) ? [name] : graphemes(name), step = Math.min(0.05, 1.6 / Math.max(1, letters.length));
+    var letters = JOINED.test(name) ? [name] : graphemes(name), step = Math.min(0.05, 1.2 / Math.max(1, letters.length));
     letters.slice(0, 14).forEach(function (_, i) { cues.push([0.85 + i * step, 'type']); });
     return {
       bars: ['intro0', 'intro1'], bg: P.C, top: function () { return P.C; }, cues: cues, still: 2.7,
@@ -424,7 +434,10 @@
           text(big, 0, 26, {size: fitSize(big, 'x', 190, 54), w: 'x', color: on(P.Y), align: 'center'});
         });
         if (t > 1.05) pill(upper(WD.wrapped), 540, 1262, {size: 40, fill: P.paper, color: P.ink, sc: slam(t - 1.05, 1.5, 3, 0.5), rot: -2});
-        var ns = fitSize(name, 'c', 980, 330), x = 540 - widthOf(name, ns, 'c') / 2;
+        var ns = fitSize(name, 'c', 980, 330);
+        var drawn = letters.reduce(function (a, ch) { return a + widthOf(ch, ns, 'c') + TRACK.c * ns; }, -TRACK.c * ns);
+        if (drawn > 980) ns *= 980 / drawn;               // letter by letter is wider than the word (no kerning)
+        var x = 540 - Math.min(drawn, 980) / 2;
         letters.forEach(function (ch, i) {
           var lt = t - 0.85 - i * step, cw = widthOf(ch, ns, 'c') + TRACK.c * ns;
           if (lt > 0) text(ch, x, 1660 - (1 - spring(lt, 2.6, 0.45)) * 260, {size: ns, w: 'c', color: on(P.C)});
@@ -858,7 +871,7 @@
           ctx.globalAlpha = 1;
         }
         if (quote && t > 2.2) {                      // the review, in the words of whoever wrote it
-          var qs = 46, ql = wrapEven('“' + quote.text + '”', 820, qs, 'n', 900).slice(0, 3), bh = 70 + ql.length * 58 + 60;
+          var qs = 46, ql = wrapEven(WD.quotes[0] + quote.text + WD.quotes[1], 820, qs, 'n', 900).slice(0, 3), bh = 70 + ql.length * 58 + 60;
           var cy = (v ? 1700 : 1250) + shift * 0.2;
           tf(540, cy, -2, spring(t - 2.2, 2.2, 0.42), function () {
             sticker(bubblePath(-470, -bh / 2, 940, bh, 60, [700, 760, 70, 80]), P.paper, {line: 0, dx: 12, dy: 16});
@@ -1107,7 +1120,7 @@
       pill(pn, nx, iy + (story ? 120 : 80), {size: psz, fill: P.Y, color: on(P.Y), align: 'left', rot: 3, weight: 900, track: 0.02, line: 8, shadow: P.ink, sc: final ? 1 : slam(at(0.7), 2.0, 3, 0.45)});
     }
     var fills = FILLS.filter(function (x) { return x !== wallKey; });
-    var x0 = (W - (3 * T + 2 * G)) / 2, rowH = T + (story ? 88 : 62);
+    var x0 = (W - (3 * T + 2 * G)) / 2, rowH = T + (story ? 92 : 74);
     var y0 = (story ? 660 : 400) + (3 - rows) * rowH / 2;
     tiles.forEach(function (tl, i) {
       var a = at(0.95 + i * 0.12);

@@ -269,7 +269,7 @@ class FetchHelpersTest(unittest.TestCase):
                 f.write(b"old")
         fetch.fetch_ranks(cfg, cfg.apps[0], log=lambda s: None, today="2026-01-21", sleep=lambda s: None,
                           get=lookup, get_bytes=image)
-        big = [u.replace("392x696bb", "900x1598bb") for u in shots]
+        big = [u.replace("392x696bb", "900x2700bb") for u in shots]
         # the first three only, 900 px wide; the thumbnail when the large one cannot be read
         self.assertEqual([u for u in asked if "shot" in u], [big[0], big[1], shots[1], big[2]])
         data = report.AppData(cfg, cfg.apps[0])
@@ -277,9 +277,10 @@ class FetchHelpersTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(folder, "shot-notes.txt")))   # not one of ours: left alone
         self.assertEqual(oct(os.stat(data.shots[0]).st_mode & 0o777), "0o600")
         self.assertEqual(fetch.fetch_screenshots(cfg, cfg.apps[0], ["https://example.com/a.jpg"]), [])
+        # "bb" fits the image in the box: three times as tall as wide, the width is the limit (900 px)
         self.assertEqual(fetch.shot_url("https://a.mzstatic.com/x/shot.png/392x696bb.jpg"),
-                         "https://a.mzstatic.com/x/shot.png/900x1598bb.jpg")
-        self.assertEqual(fetch.shot_url("https://a.mzstatic.com/x/s.png/300x0w.jpg"), "https://a.mzstatic.com/x/s.png/900x0w.jpg")
+                         "https://a.mzstatic.com/x/shot.png/900x2700bb.jpg")
+        self.assertEqual(fetch.shot_url("https://a.mzstatic.com/x/s.png/300x0w.jpg"), "https://a.mzstatic.com/x/s.png/900x2700bb.jpg")
         big = "https://a.mzstatic.com/x/s.png/1290x2796bb.png"
         self.assertEqual(fetch.shot_url(big), big)                       # already large enough
         self.assertEqual(fetch.shot_url("https://example.com/a.jpg"), "https://example.com/a.jpg")
@@ -295,7 +296,7 @@ class OpenWrappedTest(unittest.TestCase):
     def test_open_shows_the_story_in_the_browser(self):
         from unittest import mock
         tmp = tempfile.mkdtemp()
-        path = make_config(tmp)
+        path = make_config(tmp, min_sample=1)       # the fixtures hold a handful of downloads
         cfg = config.load(path, env={})
         shutil.copytree(os.path.join(FIXTURES, "sales"), cfg.sales_dir())
         shutil.copytree(os.path.join(FIXTURES, "analytics"), os.path.join(cfg.app_dir(APP), "analytics"))

@@ -21,9 +21,9 @@ from app_store_audit.cli import main
 D = dt.date.fromisoformat
 
 
-def loaded_config():
+def loaded_config(**extra):
     tmp = tempfile.mkdtemp()
-    path = make_config(tmp)
+    path = make_config(tmp, **extra)
     cfg = config.load(path, env={})
     shutil.copytree(os.path.join(FIXTURES, "sales"), cfg.sales_dir())
     shutil.copytree(os.path.join(FIXTURES, "analytics"), os.path.join(cfg.app_dir(APP), "analytics"))
@@ -237,7 +237,7 @@ class WrappedTest(unittest.TestCase):
         self.assertTrue(motion.film_data(card, "story", "#00aa55")["accent_set"])
         self.assertEqual((film["width"], film["height"]), (1080, 1920))
         self.assertEqual(film["intro"]["big"], "Jan 2026")
-        self.assertEqual(film["folio"]["right"], "APP STORE WRAPPED JANUARY 2026")
+        self.assertEqual(film["folio"]["right"], "App Store Wrapped Jan 2026")    # as short as every scene's
         self.assertEqual(film["repo"], wrapped.REPO)
         assert_film_percent_only(self, film)
         assert_film_percent_only(self, motion.film_data(card, "card"))
@@ -867,7 +867,7 @@ class LaunchTest(unittest.TestCase):
 
 class CliPackTest(unittest.TestCase):
     def setUp(self):
-        self.tmp, self.path, self.cfg = loaded_config()
+        self.tmp, self.path, self.cfg = loaded_config(min_sample=1)     # the fixtures hold a handful of downloads
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
@@ -978,6 +978,27 @@ class SmallAppTest(unittest.TestCase):
         self.assertNotIn("months", card)
         week = wrapped.card_data(cfg, cfg.apps[0], period="week", week="2026-W12")
         self.assertNotIn("change", week["downloads"])        # never "−100 %" from two downloads to none
+        self.assertNotIn("persona", card["facts"])           # nor "steady" from months of one download each
+        # with nothing left to show there is no card, and the user is told to try a longer period
+        self.assertIn("too few first-time downloads", card["error"])
+        self.assertIn("--period all", card["error"])
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(main(["wrapped", "--config", path, "--no-png", "--year", "2026"]), 1)
+        self.assertIn("No card: too few first-time downloads", out.getvalue())
+
+    def test_a_change_needs_enough_downloads_now(self):
+        # 10 a day, then 3 in the whole last week: −96 % from three downloads is not a figure to post
+        path, cfg = self.make(lambda d: {"US": 10} if d < D("2026-03-02") else {"US": 1} if d.day in (2, 4, 6) else {})
+        card = wrapped.card_data(cfg, cfg.apps[0], period="week", week="2026-W10")
+        self.assertNotIn("change", card["downloads"])
+
+    def test_the_personality_needs_enough_sources(self):
+        # 3 first downloads, all from search, in the Analytics: never "100 % found you by searching"
+        path, cfg = self.make(lambda d: {"US": 10}, last="2026-01-12")
+        shutil.copytree(os.path.join(FIXTURES, "analytics"), os.path.join(cfg.app_dir(APP), "analytics"))
+        card = wrapped.card_data(cfg, cfg.apps[0], period="days", days=10)
+        self.assertNotIn(card["facts"].get("persona", {}).get("key"), ("search", "showcase", "word_of_mouth"))
 
     def test_a_change_needs_a_base(self):
         # 2 a day in week 9, then 10 a day: +400 % from 14 downloads is noise; from 21 or more it is a change
@@ -1085,7 +1106,7 @@ class SmallAppTest(unittest.TestCase):
 
 class SmallAppCliTest(unittest.TestCase):
     def setUp(self):
-        self.tmp, self.path, self.cfg = loaded_config()
+        self.tmp, self.path, self.cfg = loaded_config(min_sample=1)
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
@@ -1122,13 +1143,13 @@ class SmallAppCliTest(unittest.TestCase):
         folder = self.cfg.app_dir(APP)
         os.makedirs(os.path.join(folder, "ranks"))
         for name, body in (("2026-01-10.json", "null"), ("2026-01-11.json", "[]"),
-                           ("2026-01-12.json", '{"keywords": {}, "ratings": {}}')):
+                           ("2026-01-12.json", '{"keywords": {}, "ratings": {}}'), ("2026-01-13.json", '{"keywo')):
             with open(os.path.join(folder, "ranks", name), "w") as f:
                 f.write(body)
         with open(os.path.join(folder, "reviews.json"), "w") as f:
             json.dump([{"date": "2026-01-15", "rating": 2, "title": "No id", "body": "x"}, "junk"], f)
         d = report.AppData(self.cfg, self.cfg.apps[0])
-        self.assertEqual([day for day, _ in d.ranks], ["2026-01-12"])       # null and [] are skipped
+        self.assertEqual([day for day, _ in d.ranks], ["2026-01-12"])       # null, [] and a cut one are skipped
         self.assertEqual(len(d.reviews), 1)
         self.assertIn("- `?` 2026-01-15", "\n".join(report.section_reviews(d)))
         code, _ = self.run_main("report", "--config", self.path)
@@ -1138,6 +1159,8 @@ class SmallAppCliTest(unittest.TestCase):
         code, text = self.run_main("report", "--config", self.path)
         self.assertEqual(code, 1)
         self.assertIn("reviews.json is not valid JSON", text)
+        code, text = self.run_main("wrapped", "--config", self.path, "--no-png", "--out", os.path.join(self.tmp, "w"))
+        self.assertEqual((code, text.split(":")[0]), (1, "data"))           # the same message from every command
         with open(os.path.join(folder, "reviews.json"), "w") as f:
             json.dump({"not": "a list"}, f)
         self.assertIsNone(report.AppData(self.cfg, self.cfg.apps[0]).reviews)

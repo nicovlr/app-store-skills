@@ -470,7 +470,7 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
     if prev and start == p["start"] and (not released or released <= prev[0]):
         length = (prev[1] - prev[0]).days + 1
         before = A.window(series, prev[1], length) if A.covered(have, prev[1], length) else 0
-        if before >= cfg.min_sample:          # a change from a handful of downloads is noise
+        if before >= cfg.min_sample and enough:      # a change from or to a handful of downloads is noise
             change = A.pct_change(now, before)
             card["downloads"].update({"before": before, "change": change,
                                       "prev": [prev[0].isoformat(), prev[1].isoformat()]})
@@ -669,13 +669,18 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
                                     t["fact_rating"].format(count=rated[2])})
 
     # a personality, from the strongest trait; the others it also has follow
-    shares = summary["share_by_type"] if summary else {}
-    found = traits(facts, card["headline"], shares, months, t, start.isoformat() if since_launch else None, lang)
+    shares = summary["share_by_type"] if card["sources"] else {}        # the same threshold as the sources
+    found = traits(facts, card["headline"], shares, months if enough else [], t,
+                   start.isoformat() if since_launch else None, lang)
     if found:
         key, why = found[0]
         facts["persona"] = {"key": key, "name": t["persona_" + key], "why": why, "label": t["fact_persona_label"],
                             "also": [t["persona_" + k] for k, _ in found[1:]],
                             "country": facts["world"]["top"][0]["code"] if key == "local_hero" else ""}
+    if not (card["headline"] or card["all_tiles"] or card["sources"] or card["curve"]
+            or set(facts) - {"persona"}):
+        card["error"] = (f"too few first-time downloads during this period to show anything (fewer than "
+                         f"{cfg.min_sample}); try a longer one, such as --period year or --period all")
     return card
 
 
@@ -934,6 +939,10 @@ def clip_width(text: str, size: float, width: float, em: float = 0.6) -> str:
     if text_width(text, size, em) <= width:
         return text
     while text and text_width(text + "…", size, em) > width:
+        text = text[:-1]
+    # never end on half an emoji, a flag or a letter's accent
+    while text and (unicodedata.category(text[-1]) in ("Mn", "Me", "Cf") or text[-1] == "\ufe0f"
+                    or 0x1F1E6 <= ord(text[-1]) <= 0x1F1FF or 0x1F3FB <= ord(text[-1]) <= 0x1F3FF):
         text = text[:-1]
     return text.rstrip() + "…"
 

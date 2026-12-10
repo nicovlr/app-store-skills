@@ -307,9 +307,8 @@ def shot_url(url: str, width: int = 900) -> str:
     m = re.search(r"/(\d+)x(\d+)(bb|w)?\.(jpg|png)$", url)
     if not m or int(m.group(1)) >= width:
         return url
-    w, h = int(m.group(1)), int(m.group(2))
-    size = f"{width}x0w" if not h else f"{width}x{round(h * width / w)}bb"
-    return url[:m.start()] + f"/{size}.{m.group(4)}"
+    # "bb" fits the image in the box: a box three times as tall as wide makes the width the limit
+    return url[:m.start()] + f"/{width}x{width * 3}bb.{m.group(4)}"
 
 
 def fetch_screenshots(cfg, app, urls: List[str], get=read_url_bytes) -> List[str]:
@@ -323,10 +322,11 @@ def fetch_screenshots(cfg, app, urls: List[str], get=read_url_bytes) -> List[str
         for candidate in dict.fromkeys((shot_url(url), url)):
             try:
                 data = get(candidate)
-                break
             except Exception:   # network, wrong host: try the thumbnail, then skip it
-                continue
-        if not data:
+                data = b""
+            if image_kind(data):
+                break
+        if not image_kind(data):
             continue
         kind = image_kind(data)
         if kind and len(data) <= ICON_LIMIT:

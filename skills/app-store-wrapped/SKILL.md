@@ -62,8 +62,8 @@ the sandbox. Ask for it once, then run them.
   month or year, or the same days of it while the period is not over), the best month (year and all-time
   cards), next-day and day-7 return (only with at least `min_sample` devices), top three countries' share
   (from four countries). Under `min_sample` first-time downloads (default 20), the change, best month,
-  countries, sources, weekday and curve stay out: on a tiny app they would be counts in disguise. A period
-  without any download has no card.
+  countries, sources, weekday, curve and the personality's shares stay out: on a tiny app they would be counts
+  in disguise. A period with nothing left to show has no card: suggest a longer one (`--period year` or `all`).
 - The curve is a 7-day average (weekly totals for more than 120 days) indexed to its peak (peak = 100): it
   shows the shape, not the volume.
 - Story scenes, each left out without data or when the number is not worth sharing (the audit shows the rest):
