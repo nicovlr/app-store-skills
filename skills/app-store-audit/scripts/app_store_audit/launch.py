@@ -29,6 +29,11 @@ def _weight_plain(text: str) -> int:
     total, i, cps = 0, 0, [ord(c) for c in text]
     while i < len(cps):
         cp = cps[i]
+        keycap = cps[i + 1:i + 2] == [0x20E3] or cps[i + 1:i + 3] == [0xFE0F, 0x20E3]
+        if keycap and (0x30 <= cp <= 0x39 or cp in (0x23, 0x2A)):      # #️⃣ 1️⃣ *️⃣: one emoji, weight 2
+            total += 2
+            i += 2 if cps[i + 1] == 0x20E3 else 3
+            continue
         if _is_emoji(cp):
             total += 2
             i += 1

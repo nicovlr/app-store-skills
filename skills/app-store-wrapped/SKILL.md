@@ -60,14 +60,18 @@ the sandbox. Ask for it once, then run them.
   it moved by 20 % or more; else the share from App Store search.
 - Tiles: first-time downloads vs the previous period (only when the data covers both: the previous week,
   month or year, or the same days of it while the period is not over), the best month (year and all-time
-  cards), next-day and day-7 return (only with at least `min_sample` devices), top three countries' share.
+  cards), next-day and day-7 return (only with at least `min_sample` devices), top three countries' share
+  (from four countries). Under `min_sample` first-time downloads (default 20), the change, best month,
+  countries, sources, weekday and curve stay out: on a tiny app they would be counts in disguise. A period
+  without any download has no card.
 - The curve is a 7-day average (weekly totals for more than 120 days) indexed to its peak (peak = 100): it
   shows the shape, not the volume.
 - Story scenes, each left out without data or when the number is not worth sharing (the audit shows the rest):
   open; takeoff (year and all-time: the best month holds 40 % or more, the months before it under 20 %), else the
   best month (every month as a band); biggest day (3 average days or more); headline (an AI as top referrer, else
-  growth or search); world (top three countries and everyone else, the count from 10 countries); rating (4.0 or
-  more from 5 ratings, in the `ranks` snapshot) and a short five-star review title; day one (median minutes,
+  growth or search); world (two countries or more: the top three and everyone else, the count from 10
+  countries); rating (4.0 or more from 5 ratings, in the `ranks` snapshot) and a short five-star review title,
+  or the review alone; day one (median minutes,
   `min_sample` devices); search rank (best top-200 position in the `ranks` snapshot); personality (rocket, AI's
   pick, globetrotter, magnet, showcase, word of mouth, local hero, search star, steady; else the newcomer for an
   app launched in the period); finale (the card: icon, personality, the numbers as app icons and widgets, "Make

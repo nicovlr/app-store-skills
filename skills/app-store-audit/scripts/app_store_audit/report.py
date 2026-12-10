@@ -79,7 +79,8 @@ class AppData:
         self.bundle_names = read_json(os.path.join(cfg.data_dir, "_lookup", "bundles.json"), {}) or {}
         self.by_source = A.downloads_by_source(self.downloads)
         self.info = read_json(os.path.join(self.dir, "app.json"), {}) or {}
-        self.reviews = read_json(os.path.join(self.dir, "reviews.json"))
+        reviews = read_json(os.path.join(self.dir, "reviews.json"))
+        self.reviews = [r for r in reviews if isinstance(r, dict)] if isinstance(reviews, list) else None
         self.versions = read_json(os.path.join(self.dir, "versions.json"))
         self.ranks = self._snapshots()
         # first release date, from the public lookup saved with the ranks (None until `fetch` has run)
@@ -98,7 +99,8 @@ class AppData:
         if not os.path.isdir(folder):
             return []
         names = sorted(n for n in os.listdir(folder) if n.endswith(".json") and n[:4].isdigit())
-        return [(n[:10], read_json(os.path.join(folder, n))) for n in names]
+        snaps = [(n[:10], read_json(os.path.join(folder, n))) for n in names]
+        return [(day, snap) for day, snap in snaps if isinstance(snap, dict)]   # a truncated one is skipped
 
     def referrers(self, days: int = 30, end: Optional[dt.date] = None) -> Optional[dict]:
         if not self.by_source:
@@ -356,7 +358,7 @@ def section_reviews(d: AppData) -> List[str]:
     pending = [r for r in d.reviews if not r.get("answered")]
     lines = ["## Reviews without a reply", "", f"{len(d.reviews)} written review(s), {len(pending)} without a reply.", ""]
     for r in pending[:20]:
-        lines.append(f"- `{r['id']}` {r['date']} {r.get('territory') or ''} {r.get('rating')}★ "
+        lines.append(f"- `{r.get('id', '?')}` {r.get('date', '')} {r.get('territory') or ''} {r.get('rating')}★ "
                      f"\"{clip(r.get('title'), 80)}\": {clip(r.get('body'))}")
     if pending:
         lines += ["", "Replies are public. Draft them freely; post one only after the user approves the exact text."]

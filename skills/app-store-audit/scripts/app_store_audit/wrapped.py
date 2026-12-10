@@ -19,6 +19,7 @@ import re
 import shutil
 import struct
 import subprocess
+import unicodedata
 import tempfile
 from collections import Counter
 from typing import Dict, List, Optional, Tuple
@@ -127,6 +128,7 @@ TEXT = {
         "fact_world": "Downloaded in {count} countries.",
         "fact_rating_label": "What users say",
         "fact_rating": "average rating, in {count} countries.",
+        "fact_rating_one": "average rating.",
         "fact_persona_label": "Your app's personality",
         "persona_rocket": "The Rocket", "persona_ai_pick": "The AI's Pick", "persona_globetrotter": "The Globetrotter",
         "persona_magnet": "The Magnet", "persona_search": "The Search Star", "persona_steady": "The Steady One",
@@ -230,6 +232,7 @@ TEXT = {
         "fact_world": "Téléchargée dans {count} pays.",
         "fact_rating_label": "Ce qu'ils en disent",
         "fact_rating": "de moyenne, dans {count} pays.",
+        "fact_rating_one": "de moyenne.",
         "fact_persona_label": "La personnalité de votre app",
         "persona_rocket": "La Fusée", "persona_ai_pick": "Le Chouchou des IA", "persona_globetrotter": "Le Globe-trotteur",
         "persona_magnet": "L'Aimant", "persona_search": "La Star de la recherche", "persona_steady": "Le Régulier",
@@ -309,8 +312,11 @@ def fmt_day(day: dt.date, lang: str, year: bool = False) -> str:
 
 
 def fmt_range(start: dt.date, end: dt.date, lang: str) -> str:
+    """'Nov 9 – Dec 8, 2026', or with both years when the range crosses one: 'Dec 9, 2025 – Dec 8, 2026'."""
     if start == end:
         return fmt_day(end, lang, year=True)
+    if start.year != end.year:
+        return f"{fmt_day(start, lang, year=True)} – {fmt_day(end, lang, year=True)}"
     if lang == "fr":
         return f"{fmt_day(start, lang)} – {fmt_day(end, lang, year=True)}"
     return f"{fmt_day(start, lang)} – {fmt_day(end, lang)}, {end.year}"
@@ -441,7 +447,9 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
     # where the data really starts: the release date when it falls inside the period and the data reaches it
     since_launch = bool(released and released >= p["start"] and released >= first)
     start = max(p["start"], first, released or p["start"])
-    kicker, title, prev_label = period_labels(p, t, lang, since_launch)
+    # the last N days of an app launched during them say how many days it really had
+    shown = dict(p, days=(p["end"] - start).days + 1) if p["kind"] == "days" else p
+    kicker, title, prev_label = period_labels(shown, t, lang, since_launch)
     card.update({"start": start.isoformat(), "end": p["end"].isoformat(), "period_start": p["start"].isoformat(),
                  "partial": p["partial"], "since_launch": since_launch, "slug": p["slug"], "kicker": kicker,
                  "title": title, "days": (p["end"] - start).days + 1})
@@ -451,12 +459,18 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
     # downloads, and the change vs the previous window when the data covers all of it
     now = sum(series.get(x.isoformat(), 0) for x in A.days_between(start, p["end"]))
     card["downloads"] = {"now": now}
+    if not now:
+        card["error"] = "no first-time download during this period"
+        return card
+    # below cfg.min_sample downloads, a share or a change says more about chance than about the app, and the
+    # percentages would let anyone count the downloads: the blocks that need more stay out
+    enough = now >= cfg.min_sample
     change = None
     prev = p["prev"]
     if prev and start == p["start"] and (not released or released <= prev[0]):
         length = (prev[1] - prev[0]).days + 1
-        if A.covered(have, prev[1], length):
-            before = A.window(series, prev[1], length)
+        before = A.window(series, prev[1], length) if A.covered(have, prev[1], length) else 0
+        if before >= cfg.min_sample:          # a change from a handful of downloads is noise
             change = A.pct_change(now, before)
             card["downloads"].update({"before": before, "change": change,
                                       "prev": [prev[0].isoformat(), prev[1].isoformat()]})
@@ -468,6 +482,8 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
     else:
         span = [x for x in A.days_between(p["end"] - dt.timedelta(days=curve_days - 1), p["end"]) if x >= floor]
     values = [series.get(x.isoformat(), 0) for x in span]
+    if sum(values) < cfg.min_sample:     # a few downloads against their peak: each one would show as a step
+        span = []
     span_text = (t["last_n"].format(n=len(span)) if p["kind"] not in ("year", "all") or not span
                  else fmt_range(span[0], span[-1], lang))
     last_i = max(1, len(span) - 1)
@@ -476,7 +492,7 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
         card["curve_label"] = t["curve_week"].format(span=span_text)
         m = len(card["curve"])           # each weekly sum sits in the middle of its 7 days
         card["curve_x"] = [round((len(span) - 4 - 7 * (m - 1 - k)) / last_i, 4) for k in range(m)]
-    else:
+    elif span:
         card["curve"] = [round(v, 1) for v in index_to_peak(trailing_mean(values))]
         card["curve_label"] = t["curve_avg"].format(span=span_text)
         card["curve_x"] = [round(i / last_i, 4) for i in range(len(span))]
@@ -489,13 +505,13 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
     summary = None
     if d.by_source:
         a_first, a_last = A.day(min(d.by_source)), A.day(max(d.by_source))
-        if p["kind"] == "days":
+        if p["kind"] == "days" and (p["end"] - a_last).days <= 3:
             s_start, s_end = max(a_first, a_last - dt.timedelta(days=p["days"] - 1)), a_last
-        else:
+        else:      # a calendar period, or Analytics that stop well before it ends (no download since)
             s_start, s_end = max(start, a_first), min(p["end"], a_last)
         if s_start <= s_end:
             summary = d.referrers((s_end - s_start).days + 1, s_end)
-    if summary and summary["first_downloads"]:
+    if summary and summary["first_downloads"] >= cfg.min_sample:
         card["sources_window"] = [summary["start"], summary["end"]]
         other = 0.0
         for source, share in summary["share_by_type"].items():
@@ -525,7 +541,7 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
         elif search >= 0.3:
             card["headline"] = {"value": fmt_pct(search * 100), "text": t["search_head"], "sub": "",
                                 "kind": "search"}
-    if card["headline"] is None and change is not None:
+    if card["headline"] is None and change is not None and round(change):
         card["headline"] = {"value": fmt_pct(change, signed=True), "text": t["growth_head"].format(prev=prev_label),
                             "sub": "", "kind": "change"}
 
@@ -533,10 +549,10 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
     tiles = card["tiles"]
     if absolute:
         tiles.append({"key": "total", "value": fmt_int(now, lang), "label": t["total"]})
-    if change is not None:
+    if change is not None and round(change):      # "+0 %" is not worth a tile
         tiles.append({"key": "change", "value": fmt_pct(change, signed=True),
                       "label": t["downloads"].format(prev=prev_label)})
-    if p["kind"] in ("year", "all") and now:
+    if p["kind"] in ("year", "all") and enough:
         by_month = Counter()
         for x in A.days_between(start, p["end"]):
             by_month[(x.year, x.month)] += series.get(x.isoformat(), 0)
@@ -565,7 +581,8 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
     if d.sales_rows:
         countries = A.sales_breakdown(d.sales_rows, "Country Code", start, p["end"])
         total = sum(countries.values())
-        if total:
+        # with three countries or fewer the top three are all of them: 100 % says nothing
+        if total >= cfg.min_sample and len([c for c, n in countries.items() if n > 0]) > 3:
             top = countries.most_common(3)
             tiles.append({"key": "countries", "value": fmt_pct(sum(n for _, n in top) / total * 100),
                           "label": t["countries"].format(list=", ".join(c for c, _ in top))})
@@ -575,7 +592,7 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
     # facts for the story: the strongest weekday, time on day one, the newest OS, the best search position
     facts = card["facts"] = {}
     days_in = A.days_between(start, p["end"])
-    wd = best_weekday(series, days_in)
+    wd = best_weekday(series, days_in) if enough else None
     if wd:
         name = t["weekdays"].split("|")[wd[0]]
         facts["weekday"] = {"day": wd[0], "name": name, "value": fmt_pct(wd[1] * 100),
@@ -647,7 +664,9 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
         if rated:
             shown = f"{math.floor(rated[0] * 10) / 10:.1f}"       # 4.96 shows as 4.9, never rounded up to 5.0
             facts["rating"].update({"stars": rated[0], "value": shown.replace(".", ",") if lang == "fr" else shown,
-                                    "countries": rated[2], "text": t["fact_rating"].format(count=rated[2])})
+                                    "countries": rated[2],
+                                    "text": t["fact_rating_one"] if rated[2] == 1 else
+                                    t["fact_rating"].format(count=rated[2])})
 
     # a personality, from the strongest trait; the others it also has follow
     shares = summary["share_by_type"] if summary else {}
@@ -843,6 +862,11 @@ LANG_TERRITORIES = {"fr": {"FRA", "BEL", "CHE", "LUX", "CAN", "MCO"},
                     "en": {"USA", "GBR", "AUS", "NZL", "IRL", "CAN", "SGP", "ZAF"}}
 
 
+def is_dense(text: str) -> bool:
+    """True for text written without spaces between words: Chinese, Japanese (kana and ideographs)."""
+    return any("\u3040" <= c <= "\u30ff" or "\u3400" <= c <= "\u9fff" or "\uf900" <= c <= "\ufaff" for c in text)
+
+
 def pick_quote(reviews: List[dict], start: dt.date, end: dt.date, lang: str) -> Optional[dict]:
     """A short five-star review title from the period, to quote: 12 to 48 characters, 2 to 8 words, not shouted.
     Reviews from a storefront that speaks the story's language come first, then titles of three words or more (a
@@ -852,7 +876,10 @@ def pick_quote(reviews: List[dict], start: dt.date, end: dt.date, lang: str) -> 
     for r in reviews:
         title = " ".join(str(r.get("title") or "").split()).strip("\"'“”«» ")
         date = str(r.get("date") or "")[:10]
-        if r.get("rating") != 5 or not (12 <= len(title) <= 48) or not (2 <= len(title.split()) <= 8):
+        dense = is_dense(title)       # Chinese, Japanese: no spaces between words, more said per character
+        words = len(title) // 3 if dense else len(title.split())
+        if r.get("rating") != 5 or not ((5 if dense else 12) <= len(title) <= (24 if dense else 48)) \
+                or not (2 <= words <= 8):
             continue
         letters = [c for c in title if c.isalpha()]
         if not letters or sum(c.isupper() for c in letters) > len(letters) / 2:
@@ -863,7 +890,7 @@ def pick_quote(reviews: List[dict], start: dt.date, end: dt.date, lang: str) -> 
         except ValueError:
             continue
         territory = str(r.get("territory") or "").upper()
-        found.append((territory in LANG_TERRITORIES.get(lang, ()), len(title.split()) >= 3, date, title,
+        found.append((territory in LANG_TERRITORIES.get(lang, ()), words >= 3, date, title,
                       ALPHA2.get(territory, "")))
     if not found:
         return None
@@ -895,6 +922,20 @@ def wrap(text: str, size: int, width: int, em: float = 0.53) -> List[str]:
 
 def clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def text_width(text: str, size: float, em: float = 0.6) -> float:
+    """A rough width for SVG text: `em` per character, a full em for Chinese, Japanese and Korean ones."""
+    return sum(1.0 if unicodedata.east_asian_width(c) in "WF" else em for c in text) * size
+
+
+def clip_width(text: str, size: float, width: float, em: float = 0.6) -> str:
+    """`text`, cut with an ellipsis where it would pass `width`."""
+    if text_width(text, size, em) <= width:
+        return text
+    while text and text_width(text + "…", size, em) > width:
+        text = text[:-1]
+    return text.rstrip() + "…"
 
 
 def date_line(card: dict) -> str:
@@ -950,7 +991,9 @@ def svg(card: dict, accent: str = ACCENT) -> str:
            f'<rect width="{W}" height="{field}" fill="{accent}"/>']
     add = out.append
     kicker = (card.get("kicker") or t["kicker_days"].format(days=card["days"])).replace(" · ", " ")
-    add(_text(x, 96, 24, 700, clip(card["app"].upper(), 24), spacing=0.12))
+    # the app on the left, the period on the right, never running into each other
+    room = inner - text_width(kicker.upper(), 24, 0.72) - 40
+    add(_text(x, 96, 24, 700, clip_width(card["app"].upper(), 24, room, 0.72), spacing=0.12))
     add(_text(W - x, 96, 24, 700, kicker.upper(), anchor="end", spacing=0.12))
     if head:
         size = 300
@@ -967,7 +1010,10 @@ def svg(card: dict, accent: str = ACCENT) -> str:
             add(f'<text x="{x}" y="{field - 52}" font-size="30" font-weight="600" fill="{INK}" fill-opacity=".72">'
                 f'{escape(label)}<tspan font-weight="800" fill-opacity="1">{escape(head["name"])}</tspan></text>')
     else:
-        add(_text(x, field - 150, 150, 800, card.get("title") or "", spacing=-0.04))
+        title, size = card.get("title") or "", 150
+        while size > 60 and text_width(title, size, 0.56) > inner:
+            size -= 5
+        add(_text(x, field - 150, size, 800, title, spacing=-0.04))
         add(_text(x, field - 70, 30, 500, date_line(card)))
     y = field + 24
     for tile in card["tiles"][:3]:

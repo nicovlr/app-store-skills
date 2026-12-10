@@ -55,6 +55,7 @@ WORDS = {
            "change_q": "And compared|with before?", "ref_pill": "Your #1 referring app", "ref_tile": "#1 referring app",
            "peak_pill": "Your biggest day", "avg_day": "an average day", "legend": "= 1 average day",
            "world_pill": "Your top countries", "rest": "Everywhere else", "rating_pill": "Your average rating",
+           "review_pill": "A five-star review", "colon": ": ",
            "out_of": "out of 5.", "love": "They love it.", "like": "They like it a lot.", "fine": "They like it.",
            "rank_pill": "Your best search rank", "rank_line": "in App Store search, {country}",
            "persona_q": "Your app's|personality is…", "also": "Also", "month_q": "Your year,|month by month.",
@@ -66,6 +67,7 @@ WORDS = {
            "change_q": "Et par rapport|à avant ?", "ref_pill": "Votre app n°1 d'origine", "ref_tile": "App n°1 d'origine",
            "peak_pill": "Votre plus gros jour", "avg_day": "un jour moyen", "legend": "= 1 jour moyen",
            "world_pill": "Vos pays en tête", "rest": "Partout ailleurs", "rating_pill": "Votre note moyenne",
+           "review_pill": "Un avis cinq étoiles", "colon": "\u00a0: ",
            "out_of": "sur 5.", "love": "Ils adorent.", "like": "Ils l'aiment beaucoup.", "fine": "Ils l'aiment bien.",
            "rank_pill": "Votre meilleur classement", "rank_line": "dans la recherche App Store, {country}",
            "persona_q": "La personnalité|de votre app…", "also": "Aussi", "month_q": "Votre année,|mois par mois.",
@@ -252,7 +254,11 @@ def film_data(card: dict, film: str = "story", accent: str = ACCENT) -> dict:
                                      "dots": int(round(counter(x["value"]).get("num", 0)))} for x in back]}
     facts = card.get("facts") or {}
     d["facts"] = [{"key": k, "label": facts[k]["label"], "value": fact_counter(facts[k].get("value", "")),
-                   "text": facts[k].get("text", "")} for k in FACTS if k in facts]
+                   "text": facts[k].get("text", "")} for k in FACTS if k in facts
+                  # one country is no ranking: its share is in the persona and on the share card (the public demo
+                  # leaves the count out, so the countries listed count too)
+                  and not (k == "world" and max(facts[k].get("count") or 0,
+                                                len([c for c in facts[k]["top"] if c["share"] > 0])) < 2)]
     for fact in d["facts"]:
         src = facts[fact["key"]]
         if fact["key"] == "rank":                   # the search term is typed before the position shows
@@ -526,7 +532,8 @@ STYLE = """
   .final .folio { position: absolute; left: 6.5cqw; top: calc(4.2%% + 27px); transform: translateY(-50%%); display: flex;
                   align-items: center; gap: 1.8cqw; font-size: 3.2cqw; font-weight: 900; white-space: nowrap;
                   max-width: calc(93.5cqw - 140px); overflow: hidden; }
-  .final .folio span { overflow: hidden; text-overflow: ellipsis; }
+  .final .folio div { display: flex; flex-direction: column; min-width: 0; gap: .4cqw; line-height: 1.05; }
+  .final .folio b, .final .folio span { overflow: hidden; text-overflow: ellipsis; }
   .final .folio img { width: 6cqw; height: 6cqw; border-radius: 22.5%%; }
   .final .folio img[hidden] { display: none; }
   .final .folio span { opacity: .7; font-size: 2.4cqw; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
@@ -621,7 +628,7 @@ def page(card: dict, data: dict) -> str:
     <div class="bottom"><button class="go" id="go">{ICONS['play'].replace('i-play', 'go-icon')}{escape(cover['go'])}</button>
 </div></div>
   <div class="final" id="final">
-    <div class="folio"><img id="final-icon" alt="" hidden><b>{escape(data['folio']['left'])}</b><span>{escape(data['folio']['right'])}</span></div>
+    <div class="folio"><img id="final-icon" alt="" hidden><div><b>{escape(data['folio']['left'])}</b><span>{escape(data['folio']['right'])}</span></div></div>
     <p class="kicker">{escape(ui['final'])}</p>
     <div class="poster"><canvas id="preview" width="{width}" height="{height}"></canvas>
       <div class="swatches" id="swatches" role="group" aria-label="{escape(ui['colour'])}"></div></div>

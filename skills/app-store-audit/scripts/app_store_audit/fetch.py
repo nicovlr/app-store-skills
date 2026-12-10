@@ -63,11 +63,18 @@ def write_json(path: str, value) -> None:
     write_atomic(path, (json.dumps(value, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
 
 
+class DataError(ValueError):
+    """A file in the data folder that cannot be read."""
+
+
 def read_json(path: str, default=None):
     if not os.path.exists(path):
         return default
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (ValueError, UnicodeDecodeError) as error:
+        raise DataError(f"{path} is not valid JSON ({error}); delete it and run `fetch` again") from None
 
 
 # ---------------------------------------------------------------- Sales reports
@@ -294,15 +301,32 @@ def fetch_icon(cfg, app, artwork: str, get=read_url_bytes) -> Optional[str]:
 SHOTS = 3                  # App Store screenshots kept for the Wrapped's opening hand of cards and its personality
 
 
+def shot_url(url: str, width: int = 900) -> str:
+    """The lookup gives screenshots as thumbnails (.../392x696bb.jpg); Apple's image host serves any width, so ask
+    for one as wide as the story draws them, keeping the proportions."""
+    m = re.search(r"/(\d+)x(\d+)(bb|w)?\.(jpg|png)$", url)
+    if not m or int(m.group(1)) >= width:
+        return url
+    w, h = int(m.group(1)), int(m.group(2))
+    size = f"{width}x0w" if not h else f"{width}x{round(h * width / w)}bb"
+    return url[:m.start()] + f"/{size}.{m.group(4)}"
+
+
 def fetch_screenshots(cfg, app, urls: List[str], get=read_url_bytes) -> List[str]:
     """Save the first App Store screenshots of the public lookup (the same request as the icon) as
-    <app dir>/shot-1.jpg ... for the Wrapped. Older ones are removed; one that cannot be read is skipped."""
+    <app dir>/shot-1.jpg ... for the Wrapped, at 900 px wide when Apple serves that size. Older ones are removed;
+    one that cannot be read is skipped."""
     folder = cfg.app_dir(app.app_id)
     saved = []
     for url in urls[:SHOTS]:
-        try:
-            data = get(url)
-        except Exception:   # network, wrong host: skip it
+        data = b""
+        for candidate in dict.fromkeys((shot_url(url), url)):
+            try:
+                data = get(candidate)
+                break
+            except Exception:   # network, wrong host: try the thumbnail, then skip it
+                continue
+        if not data:
             continue
         kind = image_kind(data)
         if kind and len(data) <= ICON_LIMIT:

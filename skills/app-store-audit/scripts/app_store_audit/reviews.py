@@ -179,7 +179,7 @@ def render(title: str, reviews: List[dict], max_rating: int = 3, show: int = 40,
     for r in ordered[:show]:
         flag = "" if not own else (" · replied" if r.get("answered") else " · **no reply**")
         version = f" · v{r['version']}" if r.get("version") else ""
-        lines.append(f"- `{r['id']}` {r.get('date', '')} {r.get('territory') or ''} {r.get('rating')}★{version}{flag} "
+        lines.append(f"- `{r.get('id', '?')}` {r.get('date', '')} {r.get('territory') or ''} {r.get('rating')}★{version}{flag} "
                      f"\"{clip(r.get('title'), 80)}\": {clip(r.get('body'))}")
     lines.append("")
     return lines

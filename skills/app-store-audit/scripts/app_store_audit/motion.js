@@ -238,6 +238,18 @@
     for (var m = maxW - 10; m > maxW * 0.4; m -= 10) { var l = wrap(s, m, size, w, weight); if (l.length > n) break; best = l; }
     return best;
   }
+  // a label under a tile: one line at `base` if it fits, else the largest size down to `floor` that fits on one
+  // line, else two lines as even as can be; {lines, size}
+  function labelLines(s, maxW, base, floor) {
+    var size;
+    for (size = base; size >= floor; size--) if (widthOf(s, size, 'n', 700, 0) <= maxW) return {lines: [s], size: size};
+    for (size = base; size >= floor * 0.85; size--) {
+      var two = wrapEven(s, maxW, size, 'n', 700);
+      if (two.length <= 2 && two.every(function (l) { return widthOf(l, size, 'n', 700, 0) <= maxW; })) return {lines: two, size: size};
+    }
+    var last = wrapEven(s, maxW, floor * 0.85, 'n', 700).slice(0, 2);
+    return {lines: last, size: Math.min.apply(null, [floor * 0.85].concat(last.map(function (l) { return fitSize(l, 'n', maxW, 999, 700, 0); })))};
+  }
   function halves(s) {                               // a short sentence on two lines, as even as can be
     var words = String(s).split(' ');
     if (words.length < 2) return [s];
@@ -309,7 +321,21 @@
 
   // ------------------------------------------------------------------ the icon and the screenshots
   var ICON = null, SHOTS = [];
-  function initial() { return (String(D.intro.app || 'A').trim()[0] || 'A').toUpperCase(); }
+  // the letters of a name as the eye sees them: an emoji, a flag or an accented letter is one, never half of one
+  function graphemes(s) {
+    s = String(s || '');
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+      return Array.from(new Intl.Segmenter(D.lang, {granularity: 'grapheme'}).segment(s), function (x) { return x.segment; });
+    }
+    return Array.from(s);
+  }
+  // scripts whose letters join, or that run right to left: drawn as whole words, never one letter at a time
+  var JOINED = /[\u0590-\u08FF\u0900-\u0DFF\u0E00-\u0EFF\u0F00-\u109F\u1780-\u17FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+  function initial() {
+    var g = graphemes(String(D.intro.app || '').trim());
+    var ch = g.filter(function (x) { return /[\p{L}\p{N}]/u.test(x); })[0] || g[0] || 'A';
+    return ch.toLocaleUpperCase(D.lang);
+  }
   function drawIcon(cx, cy, size, rot, sc, o) {
     o = o || {};
     tf(cx, cy, rot || 0, sc == null ? 1 : sc, function () {
@@ -368,7 +394,9 @@
   function sceneOpen() {
     var name = D.intro.app || '', big = String(D.intro.big || '');
     var cues = [[0.05, 'whoosh'], [0.55, 'slap'], [0.62, 'thunk'], [1.05, 'pop'], [1.3, 'slap']];
-    Array.prototype.forEach.call(name.slice(0, 14), function (_, i) { cues.push([0.85 + i * 0.05, 'type']); });
+    // one letter after the other, all of them down within the scene however long the name
+    var letters = JOINED.test(name) ? [name] : graphemes(name), step = Math.min(0.05, 1.6 / Math.max(1, letters.length));
+    letters.slice(0, 14).forEach(function (_, i) { cues.push([0.85 + i * step, 'type']); });
     return {
       bars: ['intro0', 'intro1'], bg: P.C, top: function () { return P.C; }, cues: cues, still: 2.7,
       draw: function (t) {
@@ -397,8 +425,8 @@
         });
         if (t > 1.05) pill(upper(WD.wrapped), 540, 1262, {size: 40, fill: P.paper, color: P.ink, sc: slam(t - 1.05, 1.5, 3, 0.5), rot: -2});
         var ns = fitSize(name, 'c', 980, 330), x = 540 - widthOf(name, ns, 'c') / 2;
-        Array.prototype.forEach.call(name, function (ch, i) {
-          var lt = t - 0.85 - i * 0.05, cw = widthOf(ch, ns, 'c') + TRACK.c * ns;
+        letters.forEach(function (ch, i) {
+          var lt = t - 0.85 - i * step, cw = widthOf(ch, ns, 'c') + TRACK.c * ns;
           if (lt > 0) text(ch, x, 1660 - (1 - spring(lt, 2.6, 0.45)) * 260, {size: ns, w: 'c', color: on(P.C)});
           x += cw;
         });
@@ -502,7 +530,7 @@
         if (bigAfter !== undefined && t > 2.95) {    // the biggest month after it, labelled where there is room
           var b = bands[bigAfter], heroTop = mid - 170 - 200 * cap('c') - 20, heroBot = mid + 340;
           var lblTop = b.y + b.h - 70 - Math.min(160, b.h * 0.34) * cap('c');
-          if (b.h > 160 && (b.y + b.h - 70 < heroTop || lblTop > heroBot)) {
+          if (b.h > 160 && lblTop > 190 && (b.y + b.h - 70 < heroTop || lblTop > heroBot)) {
             var lbl = upper(months[bigAfter].name), ps = pct(months[bigAfter].share);
             var psz = Math.min(fitSize(ps, 'x', 360, b.h * 0.3), 120), pw = widthOf(ps, psz, 'x');
             ctx.globalAlpha = seg(t, 2.95, 0.25);
@@ -515,7 +543,7 @@
           var hq = K.slice(0, bestIdx).reduce(function (a, b2) { return a + b2; }, 0);
           if (hq >= 44) {
             ctx.globalAlpha = seg(t, 2.9, 0.3);
-            pill(upper(months[0].label + ' → ' + months[bestIdx - 1].label + ': ' + show(f.before)), 60, H - hq / 2 - 4, {size: 28, fill: P.ink, color: P.paper, align: 'left'});
+            pill(upper(months[0].label + ' → ' + months[bestIdx - 1].label + WD.colon + show(f.before)), 60, H - hq / 2 - 4, {size: 28, fill: P.ink, color: P.paper, align: 'left'});
             ctx.globalAlpha = 1;
           }
         }
@@ -528,7 +556,7 @@
      best month, coloured in on the mountain, or the change). */
   function sceneCurve() {
     var g = D.growth, pts = g.points || [], b = g.best;
-    var st = g.stat || (b ? {value: b.value, text: b.text, pill: b.label + ': ' + b.name, x0: b.x0, x1: b.x1} : null);
+    var st = g.stat || (b ? {value: b.value, text: b.text, pill: b.label + WD.colon + b.name, x0: b.x0, x1: b.x1} : null);
     var act1 = halves(g.title || '');
     return {
       bars: ['quiet', 'drop', 'full'], bg: P.A, cues: [[0.3, 'whoosh'], [2.0, 'thunk'], [2.2, 'slap']], still: 4.4,
@@ -804,7 +832,7 @@
           var x = 80 + r() * 920, y = 260 + r() * 1500, ph = r() * 6, sz = 18 + r() * 26, k = 0.5 + 0.5 * Math.sin(t * 4 + ph);
           (function (sz2) { tf(x, y, t * 40, k, function () { ctx.fillStyle = alpha(P.paper, 0.75); ctx.fill(starPath(0, 0, sz2, sz2 * 0.28, 4)); }); })(sz);
         }
-        if (t > 0.05) pill(upper(WD.rating_pill), 540, 380, {size: 38, fill: P.paper, color: P.ink, sc: slam(t - 0.05, 1.4, 3, 0.5)});
+        if (t > 0.05) pill(upper(v ? WD.rating_pill : WD.review_pill), 540, 380, {size: 38, fill: P.paper, color: P.ink, sc: slam(t - 0.05, 1.4, 3, 0.5)});
         if (v) {
           var s = bare(v, eOut3(seg(t, 0.15, 0.8))), ns = fitSize(bare(v), 'x', 940, quote ? 360 : 420);
           tf(540, 1330 + shift, 0, t > 0.95 ? slam(t - 0.95, 1.12, 3, 0.4) : 1, function () { text(s, 0, 0, {size: ns, w: 'x', color: fg, align: 'center'}); });
@@ -1122,8 +1150,11 @@
         }
       });
       ctx.globalAlpha = final ? 1 : seg(a, 0.2, 0.3);
-      var lbl = tl.label || '', lsz2 = Math.min(story ? 32 : 25, fitSize(lbl, 'n', w + G - 8, (story ? 32 : 25) * 0.72, 700, 0));
-      text(lbl, x + w / 2, y + T + (story ? 50 : 38), {size: lsz2, weight: 700, color: fg, align: 'center', track: 0});
+      var ll = labelLines(tl.label || '', w - 4, story ? 32 : 25, story ? 26 : 21);
+      ll.lines.forEach(function (l, j) {
+        text(l, x + w / 2, y + T + (ll.lines.length > 1 ? (story ? 40 : 30) : (story ? 50 : 38)) + j * ll.size * 1.08,
+             {size: ll.size, weight: 700, color: fg, align: 'center', track: 0});
+      });
       ctx.globalAlpha = 1;
     });
     if (at(2.0) > 0) {                               // the footer: where to make one, and what the numbers are

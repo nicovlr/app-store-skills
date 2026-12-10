@@ -211,7 +211,14 @@ def cmd_referrers(cfg, args) -> int:
     d = report.AppData(cfg, app)
     summary = d.referrers(args.days or 30)
     if summary is None:
-        print("No Analytics download report on disk: run `fetch` first (needs the ONGOING Analytics Report request).")
+        state = fetch.read_json(os.path.join(cfg.app_dir(app.app_id), "state.json"), {}) or {}
+        if state.get("analytics_request_id"):
+            why = "No Analytics download report on disk yet: run `fetch` (Apple adds a day of reports every day)."
+        else:
+            why = ("No Analytics download report on disk, and `fetch` has found no ONGOING Analytics Report request "
+                   "for this app. Run `setup` to check; `create-request --yes` creates one (a write, with your OK), "
+                   "and Apple's first reports follow a day or two later.")
+        print(report.to_json({"error": why}) if args.json else why)
         return 1
     cache_path = os.path.join(cfg.data_dir, "_lookup", "bundles.json")
     missing = referrers.unresolved_bundles(summary, d.bundle_names)
@@ -442,6 +449,17 @@ def cmd_init(cfg_path, args) -> int:
 
 # ---------------------------------------------------------------- entry point
 
+def positive(value: str) -> int:
+    """--days: a whole number of days, 1 or more."""
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {value!r}") from None
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return number
+
+
 def parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--config", help="config file (default ~/.config/app-store-audit/config.json, "
@@ -468,17 +486,17 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("chart", help="print chart data as JSON")
     s.add_argument("what", choices=["downloads", "usage"])
     s.add_argument("--app")
-    s.add_argument("--days", type=int)
+    s.add_argument("--days", type=positive)
     s = sub.add_parser("referrers", help="which apps and websites (AI assistants included) send you users")
     s.add_argument("--app")
-    s.add_argument("--days", type=int)
+    s.add_argument("--days", type=positive)
     s.add_argument("--json", action="store_true")
     s.add_argument("--percent-only", action="store_true", help="shares only, no counts")
     s = sub.add_parser("wrapped", help="shareable card (1080x1350) and story (1080x1920) for a week, a month, a year "
                                        "or since launch; percentages only by default")
     s.add_argument("--app")
     s.add_argument("--period", choices=wrapped.PERIODS, help="days (default, with --days), week, month, year, all")
-    s.add_argument("--days", type=int, help="for --period days (default 30)")
+    s.add_argument("--days", type=positive, help="for --period days (default 30)")
     s.add_argument("--week", help="ISO week, e.g. 2026-W48 (default: the last complete week)")
     s.add_argument("--month", help="e.g. 2026-11 (default: the last complete month)")
     s.add_argument("--year", type=int, help="e.g. 2026 (default: this year so far)")
@@ -552,4 +570,7 @@ def main(argv: List[str] = None) -> int:
         return 2
     except APIError as error:
         print(f"App Store Connect: {error}")
+        return 1
+    except fetch.DataError as error:
+        print(f"data: {error}")
         return 1

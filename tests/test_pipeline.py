@@ -269,12 +269,20 @@ class FetchHelpersTest(unittest.TestCase):
                 f.write(b"old")
         fetch.fetch_ranks(cfg, cfg.apps[0], log=lambda s: None, today="2026-01-21", sleep=lambda s: None,
                           get=lookup, get_bytes=image)
-        self.assertEqual([u for u in asked if "shot" in u], shots[:3])     # the first three only, asked once
+        big = [u.replace("392x696bb", "900x1598bb") for u in shots]
+        # the first three only, 900 px wide; the thumbnail when the large one cannot be read
+        self.assertEqual([u for u in asked if "shot" in u], [big[0], big[1], shots[1], big[2]])
         data = report.AppData(cfg, cfg.apps[0])
         self.assertEqual([os.path.basename(p) for p in data.shots], ["shot-1.jpg", "shot-2.jpg"])
         self.assertTrue(os.path.exists(os.path.join(folder, "shot-notes.txt")))   # not one of ours: left alone
         self.assertEqual(oct(os.stat(data.shots[0]).st_mode & 0o777), "0o600")
         self.assertEqual(fetch.fetch_screenshots(cfg, cfg.apps[0], ["https://example.com/a.jpg"]), [])
+        self.assertEqual(fetch.shot_url("https://a.mzstatic.com/x/shot.png/392x696bb.jpg"),
+                         "https://a.mzstatic.com/x/shot.png/900x1598bb.jpg")
+        self.assertEqual(fetch.shot_url("https://a.mzstatic.com/x/s.png/300x0w.jpg"), "https://a.mzstatic.com/x/s.png/900x0w.jpg")
+        big = "https://a.mzstatic.com/x/s.png/1290x2796bb.png"
+        self.assertEqual(fetch.shot_url(big), big)                       # already large enough
+        self.assertEqual(fetch.shot_url("https://example.com/a.jpg"), "https://example.com/a.jpg")
         self.assertEqual(report.AppData(cfg, cfg.apps[0]).shots, [])       # the wrong host: nothing kept
         with open(os.path.join(folder, "shot-10.jpg"), "wb") as f, open(os.path.join(folder, "shot-2.jpg"), "wb") as g:
             f.write(b"x"), g.write(b"x")

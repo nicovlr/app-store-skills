@@ -110,6 +110,7 @@ class Config:
                               "(run `setup` to list the apps your key can see)")
         if not wanted:
             return list(self.apps)
+        wanted = wanted.strip()
         hits = [a for a in self.apps if a.app_id == wanted or a.name.lower() == wanted.lower()]
         if not hits:
             raise ConfigError(f"app '{wanted}' is not in the config (known: {', '.join(a.label for a in self.apps) or 'none'})")

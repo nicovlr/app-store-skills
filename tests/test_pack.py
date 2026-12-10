@@ -8,6 +8,7 @@ import re
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 from collections import Counter
 from contextlib import redirect_stdout
 
@@ -143,6 +144,9 @@ class SkillStandardTest(unittest.TestCase):
 class WrappedTest(unittest.TestCase):
     def setUp(self):
         self.tmp, self.path, self.cfg = loaded_config()
+        # the fixtures hold a handful of downloads; the layout tests read every block, the small-app tests
+        # (SmallAppTest) put the threshold back
+        self.cfg.min_sample = 1
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
@@ -698,6 +702,9 @@ class PeriodTest(unittest.TestCase):
         self.assertEqual(wrapped.fmt_range(self.D("2026-11-01"), self.D("2026-11-30"), "fr"), "1er nov. – 30 nov. 2026")
         self.assertEqual(wrapped.fmt_range(self.D("2026-03-31"), self.D("2026-12-07"), "en"), "Mar 31 – Dec 7, 2026")
         self.assertEqual(wrapped.fmt_int(12345, "fr"), "12\u202f345")
+        # a range across New Year names both years
+        self.assertEqual(wrapped.fmt_range(self.D("2025-12-09"), self.D("2026-12-08"), "en"), "Dec 9, 2025 – Dec 8, 2026")
+        self.assertEqual(wrapped.fmt_range(self.D("2025-12-29"), self.D("2026-01-04"), "fr"), "29 déc. 2025 – 4 janv. 2026")
 
 
 class ReviewsTest(unittest.TestCase):
@@ -828,6 +835,9 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual(launch.x_length("🚀"), 2)
         self.assertEqual(launch.x_length("👍🏽"), 2)                       # emoji + skin tone = one emoji
         self.assertEqual(launch.x_length("👩‍💻"), 2)                       # ZWJ sequence = one emoji
+        self.assertEqual(launch.x_length("#️⃣"), 2)                       # a keycap is one emoji
+        self.assertEqual(launch.x_length("1️⃣2⃣"), 4)                      # with or without the variation selector
+        self.assertEqual(launch.x_length("#1"), 2)                        # plain characters stay 1
         self.assertEqual(launch.x_length("see https://example.com/a/very/long/path?x=1"), 4 + 23)
         self.assertEqual(launch.x_length("github.com/nicovlr/app-store-skills."), 23 + 1)
         self.assertEqual(launch.x_length("“quotes” — ok"), 13)
@@ -898,6 +908,239 @@ class CliPackTest(unittest.TestCase):
         self.assertIn("png:   not rendered (--no-png)", text)
         self.assertIn('"kind": "year"', text)
         self.assertIn("No card:", text)
+
+
+SALES_HEADER = "\t".join(["Provider", "Provider Country", "SKU", "Developer", "Title", "Version",
+                          "Product Type Identifier", "Units", "Developer Proceeds", "Begin Date", "End Date",
+                          "Customer Currency", "Country Code", "Currency of Proceeds", "Apple Identifier",
+                          "Customer Price", "Promo Code", "Parent Identifier", "Subscription", "Period", "Category",
+                          "CMB", "Device", "Supported Platforms", "Proceeds Reason", "Preserved Pricing", "Client",
+                          "Order Type"])
+
+
+def sales_config(per_day, first, last):
+    """A config whose only data is Sales reports, from `first` to `last`: per_day(date) -> {country: first-time
+    downloads of the demo app}; a day without any is a .none file, as Apple sends no report for it."""
+    tmp = tempfile.mkdtemp()
+    path = make_config(tmp)
+    cfg = config.load(path, env={})
+    folder = cfg.sales_dir()
+    os.makedirs(folder, exist_ok=True)
+    cols = SALES_HEADER.split("\t")
+    for day in A.days_between(D(first), D(last)):
+        counts = {c: n for c, n in per_day(day).items() if n}
+        if not counts:
+            open(os.path.join(folder, day.isoformat() + ".none"), "w").close()
+            continue
+        lines = [SALES_HEADER]
+        for country, n in counts.items():
+            row = dict.fromkeys(cols, "")
+            row.update({"Provider": "APPLE", "SKU": "demo.app", "Title": "Demo App", "Product Type Identifier": "1",
+                        "Units": str(n), "Begin Date": day.strftime("%m/%d/%Y"), "End Date": day.strftime("%m/%d/%Y"),
+                        "Country Code": country, "Apple Identifier": APP, "Device": "iPhone"})
+            lines.append("\t".join(row[c] for c in cols))
+        with open(os.path.join(folder, day.isoformat() + ".tsv"), "w") as f:
+            f.write("\n".join(lines) + "\n")
+    return tmp, path, cfg
+
+
+def keys(card):
+    return [t["key"] for t in card["all_tiles"]]
+
+
+class SmallAppTest(unittest.TestCase):
+    """Apps unlike the one the Wrapped was first made with: tiny, stopped, in one country, launched last week."""
+
+    def make(self, per_day, first="2026-01-01", last="2026-03-31"):
+        tmp, path, cfg = sales_config(per_day, first, last)
+        self.addCleanup(shutil.rmtree, tmp)
+        return path, cfg
+
+    def test_a_period_without_downloads_has_no_card(self):
+        path, cfg = self.make(lambda d: {"US": 30} if d.month == 1 else {})
+        card = wrapped.card_data(cfg, cfg.apps[0], period="month", month="2026-02")
+        self.assertEqual(card["error"], "no first-time download during this period")
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(main(["wrapped", "--config", path, "--no-png", "--month", "2026-02"]), 1)
+        self.assertIn("No card: no first-time download", out.getvalue())
+
+    def test_a_handful_of_downloads_shows_no_share(self):
+        # 13 downloads in three months: every share would be a count in disguise
+        path, cfg = self.make(lambda d: {"FR": 1} if d.day in (3, 9, 17, 21) and d.month <= 3 and d.day % 2
+                                         else {"MX": 1} if d.day in (12, 24) else {})
+        card = wrapped.card_data(cfg, cfg.apps[0], period="year", year=2026)
+        self.assertLess(card["downloads"]["now"], cfg.min_sample)
+        self.assertEqual(keys(card), [])                     # no change, no best month, no countries
+        self.assertEqual(card["curve"], [])                  # each download would be a step of the curve
+        self.assertIsNone(card["headline"])
+        self.assertNotIn("weekday", card["facts"])
+        self.assertNotIn("months", card)
+        week = wrapped.card_data(cfg, cfg.apps[0], period="week", week="2026-W12")
+        self.assertNotIn("change", week["downloads"])        # never "−100 %" from two downloads to none
+
+    def test_a_change_needs_a_base(self):
+        # 2 a day in week 9, then 10 a day: +400 % from 14 downloads is noise; from 21 or more it is a change
+        path, cfg = self.make(lambda d: {"US": 2 if d < D("2026-03-02") else 10})
+        card = wrapped.card_data(cfg, cfg.apps[0], period="week", week="2026-W10")
+        self.assertNotIn("change", card["downloads"])
+        path, cfg = self.make(lambda d: {"US": 3 if d < D("2026-03-02") else 10})
+        card = wrapped.card_data(cfg, cfg.apps[0], period="week", week="2026-W10")
+        self.assertEqual(round(card["downloads"]["change"]), 233)
+        self.assertEqual(card["tiles"][0]["value"], "+233 %")
+
+    def test_a_flat_week_has_no_zero_tile(self):
+        path, cfg = self.make(lambda d: {"US": 10})
+        card = wrapped.card_data(cfg, cfg.apps[0], period="week", week="2026-W10")
+        self.assertEqual(card["downloads"]["change"], 0)
+        self.assertNotIn("change", keys(card))
+        self.assertIsNone(card["headline"])
+
+    def test_top_countries_need_more_than_three(self):
+        path, cfg = self.make(lambda d: {"US": 5, "FR": 3, "DE": 2})
+        card = wrapped.card_data(cfg, cfg.apps[0], period="month", month="2026-02")
+        self.assertNotIn("countries", keys(card))            # the top three of three: always 100 %
+        path, cfg = self.make(lambda d: {"US": 5, "FR": 3, "DE": 1, "JP": 1})
+        card = wrapped.card_data(cfg, cfg.apps[0], period="month", month="2026-02")
+        tile = next(t for t in card["all_tiles"] if t["key"] == "countries")
+        self.assertEqual(tile["value"], "90 %")
+
+    def test_one_country_has_no_ranking_scene(self):
+        path, cfg = self.make(lambda d: {"JP": 4})
+        card = wrapped.card_data(cfg, cfg.apps[0], period="year", year=2026)
+        self.assertEqual(card["facts"]["world"]["count"], 1)
+        film = motion.film_data(card, "story")
+        self.assertNotIn("world", [f["key"] for f in film["facts"]])
+        self.assertNotIn("world", [s["name"] for s in film["scenes"]])
+        self.assertEqual(film["poster"]["countries"]["codes"], ["JP"])    # the share card still names it
+        path, cfg = self.make(lambda d: {"JP": 4, "US": 2, "FR": 1})
+        card = wrapped.card_data(cfg, cfg.apps[0], period="year", year=2026)
+        card["facts"]["world"]["count"] = None               # what the public demo leaves out
+        self.assertIn("world", [f["key"] for f in motion.film_data(card, "story")["facts"]])
+
+    def test_last_days_of_an_app_launched_during_them(self):
+        path, cfg = self.make(lambda d: {"US": 10} if d >= D("2026-03-27") else {})
+        ranks = os.path.join(cfg.app_dir(APP), "ranks")
+        os.makedirs(ranks)
+        with open(os.path.join(ranks, "2026-03-31.json"), "w") as f:
+            json.dump({"keywords": {}, "ratings": {"us": [12, 4.8]}, "released": "2026-03-27"}, f)
+        card = wrapped.card_data(cfg, cfg.apps[0], period="days", days=30)
+        self.assertEqual((card["kicker"], card["title"]), ("APP STORE WRAPPED · LAST 5 DAYS", "Last 5 days"))
+        self.assertEqual(motion.big_label(card, wrapped.TEXT["en"]), "5 days")
+        self.assertEqual(card["facts"]["rating"]["text"], "average rating.")    # one storefront: no "1 countries"
+
+    def test_sources_of_the_last_days_come_from_those_days(self):
+        # downloads stopped on Feb 15; the Analytics Reports end on Jan 11: the last 30 days have no sources
+        path, cfg = self.make(lambda d: {"US": 10} if d <= D("2026-02-15") else {"US": 1} if d.day == 20 else {})
+        shutil.copytree(os.path.join(FIXTURES, "analytics"), os.path.join(cfg.app_dir(APP), "analytics"))
+        cfg.min_sample = 1
+        card = wrapped.card_data(cfg, cfg.apps[0], period="days", days=30)
+        self.assertEqual((card["start"], card["end"]), ("2026-03-02", "2026-03-31"))
+        self.assertEqual(card["sources"], [])
+        self.assertNotIn("sources_window", card)
+        january = wrapped.card_data(cfg, cfg.apps[0], period="month", month="2026-01")
+        self.assertTrue(january["sources"])                   # a calendar period keeps the part it covers
+
+    def test_sources_need_enough_first_downloads(self):
+        path, cfg = self.make(lambda d: {"US": 10}, last="2026-01-12")
+        shutil.copytree(os.path.join(FIXTURES, "analytics"), os.path.join(cfg.app_dir(APP), "analytics"))
+        card = wrapped.card_data(cfg, cfg.apps[0], period="days", days=10)
+        self.assertEqual(card["sources"], [])                 # the fixtures hold fewer than 20 first downloads
+        cfg.min_sample = 1
+        self.assertTrue(wrapped.card_data(cfg, cfg.apps[0], period="days", days=10)["sources"])
+
+    def test_quotes_in_japanese_and_chinese(self):
+        reviews = [{"rating": 5, "title": "とても使いやすいアプリです", "date": "2026-02-01", "territory": "JPN"},
+                   {"rating": 5, "title": "最高", "date": "2026-02-02", "territory": "JPN"},
+                   {"rating": 5, "title": "非常好用的应用", "date": "2026-01-01", "territory": "CHN"}]
+        quote = wrapped.pick_quote(reviews, D("2026-01-01"), D("2026-03-31"), "en")
+        self.assertEqual(quote, {"text": "とても使いやすいアプリです", "country": "JP"})
+        self.assertIsNone(wrapped.pick_quote(reviews[1:2], D("2026-01-01"), D("2026-03-31"), "en"))   # too short
+        self.assertTrue(wrapped.is_dense("非常好用") and not wrapped.is_dense("좋은 앱") and not wrapped.is_dense("Great"))
+
+    def test_svg_card_fits_long_names_and_titles(self):
+        path, cfg = self.make(lambda d: {"US": 10, "FR": 5})
+        card = wrapped.card_data(cfg, cfg.apps[0], period="all", lang="fr")
+        card["app"] = "とても長い名前のアプリケーションです本当に"
+        svg = wrapped.svg(card)
+        name = re.search(r'<text x="80" y="96"[^>]*>([^<]*)</text>', svg).group(1)
+        self.assertTrue(name.endswith("…"))
+        self.assertLessEqual(wrapped.text_width(name, 24, 0.72),
+                             920 - wrapped.text_width(card["kicker"].replace(" · ", " ").upper(), 24, 0.72) - 40)
+        title = re.search(r'font-size="(\d+)"[^>]*>Toutes vos données<', svg)
+        self.assertLessEqual(int(title.group(1)), 90)         # 150 px would run off the card
+
+    def test_story_words_in_both_languages(self):
+        for lang in ("en", "fr"):
+            words = motion.WORDS[lang]
+            self.assertTrue(words["review_pill"] and words["colon"].endswith(": "))
+        self.assertEqual(motion.WORDS["fr"]["colon"], " : ")   # French sets a space before the colon
+        with open(os.path.join(os.path.dirname(motion.__file__), "motion.js"), encoding="utf-8") as f:
+            js = f.read()
+        self.assertIn("Intl.Segmenter", js)                  # names drawn by grapheme: an emoji is one letter
+        self.assertIn("JOINED.test(name)", js)               # Arabic, Hebrew, Devanagari, Thai: whole words
+        self.assertIn("v ? WD.rating_pill : WD.review_pill", js)   # no average shown: no "average rating" pill
+        self.assertNotIn("+ ': ' +", js)                      # every colon goes through WD.colon
+
+
+class SmallAppCliTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp, self.path, self.cfg = loaded_config()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def run_main(self, *args):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = main(list(args))
+        return code, out.getvalue()
+
+    def test_app_name_with_spaces_and_days(self):
+        code, _ = self.run_main("wrapped", "--config", self.path, "--app", "  Demo App ", "--no-png", "--days", "3",
+                                "--out", os.path.join(self.tmp, "w"))
+        self.assertEqual(code, 0)
+        for bad in ("0", "-5", "x"):
+            with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()), \
+                    unittest.mock.patch("sys.stderr", io.StringIO()):
+                main(["wrapped", "--config", self.path, "--days", bad])
+
+    def test_referrers_without_analytics(self):
+        shutil.rmtree(os.path.join(self.cfg.app_dir(APP), "analytics"))
+        code, text = self.run_main("referrers", "--config", self.path)
+        self.assertEqual(code, 1)
+        self.assertIn("create-request --yes", text)          # no request found: say how to get reports
+        code, text = self.run_main("referrers", "--config", self.path, "--json")
+        self.assertIn("create-request", json.loads(text)["error"])
+        with open(os.path.join(self.cfg.app_dir(APP), "state.json"), "w") as f:
+            json.dump({"analytics_request_id": "x"}, f)
+        code, text = self.run_main("referrers", "--config", self.path)
+        self.assertIn("run `fetch`", text)
+        self.assertNotIn("create-request", text)
+
+    def test_broken_files_in_the_data_folder(self):
+        folder = self.cfg.app_dir(APP)
+        os.makedirs(os.path.join(folder, "ranks"))
+        for name, body in (("2026-01-10.json", "null"), ("2026-01-11.json", "[]"),
+                           ("2026-01-12.json", '{"keywords": {}, "ratings": {}}')):
+            with open(os.path.join(folder, "ranks", name), "w") as f:
+                f.write(body)
+        with open(os.path.join(folder, "reviews.json"), "w") as f:
+            json.dump([{"date": "2026-01-15", "rating": 2, "title": "No id", "body": "x"}, "junk"], f)
+        d = report.AppData(self.cfg, self.cfg.apps[0])
+        self.assertEqual([day for day, _ in d.ranks], ["2026-01-12"])       # null and [] are skipped
+        self.assertEqual(len(d.reviews), 1)
+        self.assertIn("- `?` 2026-01-15", "\n".join(report.section_reviews(d)))
+        code, _ = self.run_main("report", "--config", self.path)
+        self.assertEqual(code, 0)
+        with open(os.path.join(folder, "reviews.json"), "w") as f:
+            f.write('{"truncated": ')
+        code, text = self.run_main("report", "--config", self.path)
+        self.assertEqual(code, 1)
+        self.assertIn("reviews.json is not valid JSON", text)
+        with open(os.path.join(folder, "reviews.json"), "w") as f:
+            json.dump({"not": "a list"}, f)
+        self.assertIsNone(report.AppData(self.cfg, self.cfg.apps[0]).reviews)
 
 
 if __name__ == "__main__":
