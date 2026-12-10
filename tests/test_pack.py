@@ -83,10 +83,11 @@ class ReferrersTest(unittest.TestCase):
 
 
 def assert_percent_only(test, svg_text):
-    """Every number on a percent-only card is a percentage, a date, a week number, a day count or the repo link."""
+    """Every number on a percent-only card is a percentage, a date, a week number, a day count, the repo link or
+    the "#1" of "#1 referring app"."""
     for t in re.findall(r">([^<>]+)</t", svg_text):
         for _ in re.findall(r"\d+", t.replace(wrapped.REPO, "")):
-            test.assertTrue("%" in t or re.search(r"(20\d\d|DAYS|JOURS|days|jours|day|WEEK|SEMAINE|Week|Semaine|J7|=)", t), t)
+            test.assertTrue("%" in t or re.search(r"(20\d\d|DAYS|JOURS|days|jours|day|WEEK|SEMAINE|Week|Semaine|J7|=|#1 |n°1 )", t), t)
 
 
 FILM_WORDS = re.compile(r"(countries|pays|months|mois|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|janv|févr|"
@@ -108,12 +109,12 @@ def assert_film_percent_only(test, data):
                 test.assertTrue(node.get("suffix") in ("%", "\u202fmin", "\u202fs", "×") or node.get("prefix") == "#"
                                 or (node.get("decimals") == 1 and node["num"] <= 5), node)
             for k, v in node.items():
-                if k != "ui":                       # button labels such as "Save video (MP4)"
+                if k not in ("ui", "words"):        # fixed copy: button labels, "Your #1 referring app", "out of 5"
                     walk(v, k)
         elif isinstance(node, list):
             for v in node:
                 walk(v, key)
-        elif isinstance(node, str) and key not in ("accent", "repo", "file", "film", "lang", "icon", "date"):
+        elif isinstance(node, str) and key not in ("accent", "repo", "file", "film", "lang", "icon", "date", "shots"):
             if not FILM_WORDS.search(node):
                 assert_percent_only(test, f">{node}</t")
     walk(data)
@@ -227,7 +228,7 @@ class WrappedTest(unittest.TestCase):
         film = motion.film_data(card, "story")
         self.assertEqual(motion.scene_count(film), len(film["scenes"]))
         self.assertEqual([s["name"] for s in film["scenes"]][::len(film["scenes"]) - 1], ["open", "finale"])
-        self.assertEqual(motion.film_data(card, "card")["scenes"], [{"name": "card", "dur": 6.5}])
+        self.assertEqual(motion.film_data(card, "card")["scenes"], [{"name": "card", "dur": 6.0}])
         self.assertFalse(film["accent_set"])
         self.assertTrue(motion.film_data(card, "story", "#00aa55")["accent_set"])
         self.assertEqual((film["width"], film["height"]), (1080, 1920))
@@ -241,6 +242,13 @@ class WrappedTest(unittest.TestCase):
         with open(icon, "wb") as f:
             f.write(b"\x89PNG\r\n\x1a\n" + b"\0" * 24)
         self.assertTrue(motion.film_data(dict(card, icon=icon), "card")["icon"].startswith("data:image/png;base64,"))
+        shot = os.path.join(self.tmp, "shot-1.jpg")
+        with open(shot, "wb") as f:
+            f.write(b"\xff\xd8\xff\xe0jpeg")
+        shots = [shot, icon + ".missing", shot, shot]
+        self.assertEqual(len(motion.film_data(dict(card, shots=shots), "story")["shots"]), 2)   # three read, one gone
+        self.assertTrue(motion.film_data(dict(card, shots=shots), "story")["shots"][0].startswith("data:image/jpeg"))
+        self.assertEqual(motion.film_data(dict(card, shots=shots), "card")["shots"], [])  # the card does not use them
         with open(icon, "wb") as f:
             f.write(b"<svg/>")                                # not a PNG or JPEG: left out
         self.assertIsNone(motion.icon_data_url(icon))
@@ -250,6 +258,7 @@ class WrappedTest(unittest.TestCase):
         for control in ('id="prev"', 'id="next"', 'id="play"', 'id="mute"', 'class="pill"', '<body class="story">'):
             self.assertIn(control, page)                       # round controls around and on the story
         self.assertIn('aria-label="Next"', page)
+        self.assertEqual(film["shots"], [])                   # no screenshots fetched: the story deals colour cards
         self.assertIn('<body class="card">', motion.page(card, motion.film_data(card, "card")))
         self.assertNotIn("</script><", page.split('id="wrapped-data">')[1].split("</script>")[0] + "x")
         out = os.path.join(self.tmp, "story")
@@ -257,6 +266,68 @@ class WrappedTest(unittest.TestCase):
         self.assertTrue(paths["html"].endswith("wrapped-2026-01.html"))
         self.assertEqual(paths["story"]["scenes"], motion.scene_count(film))
         self.assertTrue(os.path.exists(paths["story"]["html"]))
+
+    def test_story_controls(self):
+        """Every control of the story is in the page, labelled in the page's language; the swatches (the colour
+        picker) are built by the script from the palette, with the same label."""
+        for lang, words in (("en", ("Previous", "Next", "Pause", "Mute", "Save image", "Save video", "Share",
+                                    "Replay", "Card colour", "Let&#x27;s go")),
+                            ("fr", ("Précédent", "Suivant", "Pause", "Couper le son", "Enregistrer l&#x27;image",
+                                    "Enregistrer la vidéo", "Partager", "Rejouer", "Couleur de la carte",
+                                    "C&#x27;est parti"))):
+            card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="month", lang=lang)
+            page = motion.page(card, motion.film_data(card, "story"))
+            for control in ("prev", "next", "play", "mute", "go", "png", "video", "share", "replay", "swatches",
+                            "preview", "cover", "final", "status"):
+                self.assertEqual(page.count(f'id="{control}"'), 1, control)
+            self.assertIn('<button id="share" hidden>', page)     # shown by the script where Web Share exists
+            for word in words:
+                self.assertIn(word, page, word)
+            for code in ("D.ui.colour", "D.ui.play", "D.ui.pause", "D.ui.mute", "D.ui.unmute", "D.ui.encoding",
+                         "D.ui.silent", "ArrowRight", "ArrowLeft", "'m'", "navigator.share", "toBlob"):
+                self.assertIn(code, page, code)
+
+    def test_card_tiles(self):
+        """The share card's tiles, packed on a 3 x 3 grid in order of interest; what does not fit is left out."""
+        tiles, rows = motion.pack([{"span": 2, "k": "a"}, {"span": 2, "k": "b"}, {"span": 1, "k": "c"},
+                                   {"span": 1, "k": "d"}, {"span": 2, "k": "e"}, {"span": 2, "k": "f"},
+                                   {"span": 1, "k": "g"}])
+        self.assertEqual([(x["k"], x["row"], x["col"]) for x in tiles],
+                         [("a", 0, 0), ("c", 0, 2), ("b", 1, 0), ("d", 1, 2), ("e", 2, 0), ("g", 2, 2)])
+        self.assertEqual(rows, [3, 3, 3])                                  # "f" had no room left
+        self.assertEqual(motion.pack([]), ([], []))
+        self.assertEqual(motion.pack([{"span": 1}] * 2)[1], [2])
+        self.assertAlmostEqual(motion.rest_share([{"share": 0.34}, {"share": 0.18}, {"share": 0.09}]), 0.39)
+        self.assertEqual(motion.rest_share([{"share": 0.7}, {"share": 0.31}]), 0.0)
+
+        card = wrapped.card_data(self.cfg, self.cfg.apps[0], period="month", lang="en")
+        card["headline"] = {"value": "31 %", "text": "x", "kind": "referrer", "name": "ChatGPT", "label": "x"}
+        card["facts"] = {
+            "peak": {"date": "2026-01-14", "name": "Jan 14", "value": "14×", "text": "x", "label": "x"},
+            "world": {"count": 9, "text": "", "label": "x", "top": [{"code": "US", "share": 0.3412, "value": "34 %"},
+                                                                     {"code": "FR", "share": 0.18, "value": "18 %"}]},
+            "rating": {"value": "4.8", "stars": 4.8, "text": "x", "label": "x"},
+            "day_one": {"value": "17 min", "minutes": 17.0, "text": "x", "label": "x"},
+            "rank": {"value": "#3", "term": "fotos", "country": "DE", "text": "x", "label": "x"}}
+        film = motion.film_data(card, "story")
+        tiles = film["poster"]["tiles"]
+        self.assertEqual([(x["kind"], x["row"], x["col"]) for x in tiles],
+                         [("ref", 0, 0), ("stat", 0, 2), ("stat", 1, 0), ("stat", 1, 1), ("stat", 1, 2),
+                          ("bars", 2, 0)])
+        self.assertEqual(film["poster"]["rows"], [3, 3, 2])
+        self.assertEqual((tiles[0]["name"], tiles[0]["value"]["num"]), ("ChatGPT", 31.0))
+        self.assertEqual([x["value"]["num"] for x in tiles if x["kind"] == "stat"], [14.0, 4.8, 17.0, 3.0])
+        self.assertEqual(next(x for x in tiles if x["kind"] == "bars")["items"][0], {"code": "US", "share": 0.34,
+                                                                                     "text": "34\u202f%"})
+        self.assertEqual(next(x for x in tiles if x.get("sub"))["sub"], "“fotos”")
+        world = next(f for f in film["facts"] if f["key"] == "world")
+        self.assertEqual((world["rest"], world["rest_value"]["num"]), (0.48, 48.0))  # everyone else: 1 - 34 % - 18 %
+        self.assertIn("rank", [s["name"] for s in film["scenes"]])        # the world no longer hides the rank
+        assert_film_percent_only(self, film)
+        absolute = wrapped.card_data(self.cfg, self.cfg.apps[0], period="month", lang="en", absolute=True)
+        total = next(x for x in motion.film_data(absolute, "card")["poster"]["tiles"] if x["kind"] == "total")
+        self.assertEqual(total["value"]["text"], wrapped.fmt_int(absolute["downloads"]["now"], "en"))
+        self.assertNotIn("total", [x["kind"] for x in film["poster"]["tiles"]])   # percentages only by default
 
     def test_year_film_positions(self):
         ranks = os.path.join(self.cfg.app_dir(APP), "ranks")
@@ -407,7 +478,7 @@ class WrappedTest(unittest.TestCase):
                                                                                  "share": 0.0175}]
         card["facts"] = {
             "takeoff": {"value": "69 %", "month": "novembre", "quiet": 7, "head": "7 mois calmes. Puis novembre.",
-                        "text": "x", "label": "Le décollage", "then": "",
+                        "text": "x", "label": "Le décollage", "then": "", "before": "4 %",
                         "months": [{"year": 2026, "month": 4, "share": 0.0011, "days": 30, "whole": True}]},
             "world": {"count": 74, "text": "Téléchargée dans 74 pays.", "label": "x",
                       "top": [{"code": "FR", "share": 0.2, "value": "20 %"}]},
@@ -431,6 +502,22 @@ class WrappedTest(unittest.TestCase):
         names = [s["name"] for s in film["scenes"]]
         self.assertIn("takeoff", names)
         self.assertNotIn("month", names)                                  # the takeoff tells the year instead
+        facts = {f["key"]: f for f in film["facts"]}
+        self.assertEqual(facts["takeoff"]["before"]["num"], 4.0)          # the quiet months together
+        self.assertEqual((facts["world"]["rest"], facts["world"]["rest_value"]["num"]), (0.8, 80.0))
+        self.assertEqual(len(facts["persona"]["reel"]), len(motion.PERSONAS))   # the slot reel: every personality
+        self.assertIn("La Fusée", facts["persona"]["reel"])
+        self.assertEqual(film["words"], motion.WORDS["fr"])
+        self.assertEqual(set(motion.WORDS["en"]), set(motion.WORDS["fr"]))   # every word of the story in French too
+        self.assertIsNone(film["months"])                                  # no month list: no best-month bands
+        card["best_month"] = {"year": 2026, "month": 11, "share": 0.6912}
+        card["months"] = [{"year": 2025, "month": 11, "label": "nov", "name": "novembre", "share": 0.1012},
+                          {"year": 2026, "month": 10, "label": "oct", "name": "octobre", "share": 0.2076},
+                          {"year": 2026, "month": 11, "label": "nov", "name": "novembre", "share": 0.6912}]
+        months = motion.film_data(card, "story")["months"]
+        self.assertEqual([(m["share"], m["best"]) for m in months["items"]],
+                         [(0.1, False), (0.21, False), (0.69, True)])       # the best by year and month, not by name
+        self.assertEqual((months["month"], months["value"]["num"]), ("novembre", 69.0))
         assert_film_percent_only(self, film)
 
     def test_timeline(self):
@@ -442,7 +529,10 @@ class WrappedTest(unittest.TestCase):
         self.assertTrue(40 <= total <= 50, total)                     # slow enough to read every scene
         for seconds in motion.SCENE_SECONDS.values():
             self.assertEqual(seconds % motion.BEAT, 0)                    # every cut falls on a beat
-        self.assertEqual(motion.timeline({}), [{"name": "open", "dur": 5.0}, {"name": "finale", "dur": 10.0}])
+        for seconds in motion.SCENE_SECONDS.values():
+            self.assertEqual(seconds % motion.BAR, 0)                     # whole bars: each scene starts on a downbeat
+        self.assertEqual(sum(s["dur"] for s in motion.timeline(dict(everything, rank=True))), motion.BUDGET)
+        self.assertEqual(motion.timeline({}), [{"name": "open", "dur": 4.0}, {"name": "finale", "dur": 8.0}])
         self.assertEqual([s["name"] for s in motion.timeline({"rank": True, "headline": True})],
                          ["open", "headline", "rank", "finale"])
         budget, motion.BUDGET = motion.BUDGET, 30.0                       # room for three scenes: the first of KEEP
@@ -456,7 +546,7 @@ class WrappedTest(unittest.TestCase):
                             "label": "Top referrer"}
         card["sources"] = [{"key": "referrer", "label": "Links in other apps", "share": 0.54}]
         film = motion.film_data(card, "story")
-        self.assertEqual((film["pace"], motion.film_data(card, "card")["pace"]), (1.5, 1.0))
+        self.assertEqual((film["pace"], motion.film_data(card, "card")["pace"]), (1.0, 1.0))
         self.assertEqual(film["headline"]["tease"], wrapped.TEXT["en"]["story_sources"])
         self.assertTrue(film["headline"]["window"])                       # the dates the share covers
         card["headline"]["kind"] = "change"

@@ -87,7 +87,7 @@ and the commands are plain `python3`; Codex and the other agents have not been r
   (Apple counts plurals as duplicates): characters to reuse.
 
 <p align="center">
-  <img src="docs/images/swiped-wrapped-2026.png" width="420" alt="App Store Wrapped 2026 card for Swiped, last frame of its animation, on a green field: Swiped's 2026 with the app icon; a dark band: your app's personality, The Rocket, 7 quiet months, then 69 % of all downloads in November; top countries France, Germany, United States; where they came from: other apps (ChatGPT), search, browse; 69 % of the year in November, 54 % from links in other apps, 17 min on day one, 4.9 average rating; Make yours, github.com/nicovlr/app-store-wrapped.">
+  <img src="docs/images/swiped-wrapped-2026.png" width="420" alt="App Store Wrapped 2026 card for Swiped, on a blue field: the app icon, Swiped, The Rocket; #1 referring app ChatGPT, 54 % from links in other apps; 67 % in November; 14× on the peak day, November 22; 4.9 rating; 17 min on day one; #3 in search for “fotos aufräumen” in Germany; top countries France 19 %, Germany 18 %, United States 17 %; Make yours: github.com/nicovlr/app-store-wrapped. Percentages only.">
   <img src="docs/images/swiped-deletions.svg" width="460" alt="Bar chart: deleted within 7 days, App Store search 24 %, links in other apps (ChatGPT) 11 %, all sources 16 %. Fisher exact test p = 0.025, Bonferroni threshold 0.013: not significant yet.">
 </p>
 
@@ -97,12 +97,12 @@ share slide (the card in a colour you pick, Save image, Save video, Share), here
 leave out the review the story quotes and the number of countries. [Tap through it here](https://nicovlr.github.io/app-store-wrapped/demo/), or watch the GIF:
 
 <p align="center">
-  <a href="https://nicovlr.github.io/app-store-wrapped/demo/"><img src="docs/images/wrapped-2026/story.gif" width="300" alt="Animated story, App Store Wrapped 2026 for Swiped, nine scenes. One: the app icon, App Store Wrapped 2026. Two, the takeoff: 7 quiet months, then November; monthly bars stay flat until October, then November shoots up: 69 % of all downloads came in November, and December is going even faster, 25 % in 7 days. Three, the biggest day: 14 full-height columns close into one block; 14× more downloads than on an average day, November 22. Four: ChatGPT recommends Swiped; 54 % of new users came from links in other apps. Five, around the world: France 20 %, Germany 17 %, United States 17 %; #3 in App Store search for “fotos aufräumen” in Germany. Six: five stars fill, 4.9 average rating. Seven, day one: 17 min in the app for the median new user, as bands rising from the bottom. Eight, the app's personality: The Rocket. Nine: the share card, then Make yours and the repository link."></a>
+  <a href="https://nicovlr.github.io/app-store-wrapped/demo/"><img src="docs/images/wrapped-2026/story.gif" width="300" alt="Animated story, App Store Wrapped 2026 for Swiped, ten scenes on flat colour fields. One: the app icon on a hand of cards, App Store Wrapped 2026. Two: 7 quiet months, then November: 67 % of all downloads came in November, and December is going even faster, 28 % in 8 days. Three: the biggest day, November 22, 14× an average day, as a tower of icons. Four: a countdown, then ChatGPT, the #1 referring app: 54 % of new users came from links in other apps. Five: top countries, France 19 %, Germany 18 %, USA 17 %, everywhere else 46 %. Six: 4.9 average rating. Seven: 17 min in the app on day one for the median new user. Eight: #3 in App Store search for “fotos aufräumen” in Germany. Nine: a slot reel lands on the app's personality, The Rocket. Ten: the share card and Make yours: github.com/nicovlr/app-store-wrapped."></a>
 </p>
 
-Everything moves on one timeline drawn on a canvas: type rises through masks, numbers count up while bars,
-columns and bands move with them, colour fields wipe between scenes, and the page makes its own music. The
-browser encodes the MP4 itself (WebCodecs), so there is nothing to install.
+Everything moves on one timeline drawn on a canvas: flat colour fields from the app's icon, giant type, die-cut
+stickers, one idea per scene, every reveal on a beat of the music the page makes itself. The browser encodes the
+MP4 itself (WebCodecs), so there is nothing to install.
 
 ## Numbers worth knowing
 

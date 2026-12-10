@@ -482,7 +482,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--week", help="ISO week, e.g. 2026-W48 (default: the last complete week)")
     s.add_argument("--month", help="e.g. 2026-11 (default: the last complete month)")
     s.add_argument("--year", type=int, help="e.g. 2026 (default: this year so far)")
-    s.add_argument("--story", action="store_true", help="also write the story (1080x1920, up to 9 scenes, about 50 s, with music): a page to tap through, and its MP4")
+    s.add_argument("--story", action="store_true", help="also write the story (1080x1920, up to 10 scenes, about 50 s, with music): a page to tap through, and its MP4")
     s.add_argument("--lang", choices=sorted(wrapped.TEXT), default="en")
     s.add_argument("--absolute", action="store_true", help="also show counts")
     s.add_argument("--percent-only", action="store_true", help="percentages, indices and shares only (the default)")

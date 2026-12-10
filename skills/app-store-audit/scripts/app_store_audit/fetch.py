@@ -291,6 +291,30 @@ def fetch_icon(cfg, app, artwork: str, get=read_url_bytes) -> Optional[str]:
     return None
 
 
+SHOTS = 3                  # App Store screenshots kept for the Wrapped's opening hand of cards and its personality
+
+
+def fetch_screenshots(cfg, app, urls: List[str], get=read_url_bytes) -> List[str]:
+    """Save the first App Store screenshots of the public lookup (the same request as the icon) as
+    <app dir>/shot-1.jpg ... for the Wrapped. Older ones are removed; one that cannot be read is skipped."""
+    folder = cfg.app_dir(app.app_id)
+    saved = []
+    for url in urls[:SHOTS]:
+        try:
+            data = get(url)
+        except Exception:   # network, wrong host: skip it
+            continue
+        kind = image_kind(data)
+        if kind and len(data) <= ICON_LIMIT:
+            path = os.path.join(folder, f"shot-{len(saved) + 1}.{kind}")
+            write_atomic(path, data)
+            saved.append(path)
+    for name in os.listdir(folder) if os.path.isdir(folder) else []:
+        if re.fullmatch(r"shot-\d+\.(png|jpg)", name) and os.path.join(folder, name) not in saved:
+            os.remove(os.path.join(folder, name))
+    return saved
+
+
 def rank_of(app_id: str, results: List[dict]) -> Optional[int]:
     ids = [str(r.get("trackId")) for r in results]
     return ids.index(str(app_id)) + 1 if str(app_id) in ids else None
@@ -299,7 +323,7 @@ def rank_of(app_id: str, results: List[dict]) -> Optional[int]:
 def fetch_ranks(cfg, app, log: Log = print, today: Optional[str] = None, sleep=time.sleep, get=itunes,
                 get_bytes=read_url_bytes) -> dict:
     """Keyword positions (top 200 of the public search, per storefront), rating counts per storefront, and the
-    App Store icon (for the Wrapped)."""
+    App Store icon and first screenshots (for the Wrapped), from the same public lookup."""
     from .config import DEFAULT_RATING_STOREFRONTS
     today = today or dt.date.today().isoformat()
     out = {"date": today, "keywords": {}, "ratings": {}}
@@ -313,6 +337,7 @@ def fetch_ranks(cfg, app, log: Log = print, today: Optional[str] = None, sleep=t
                 out["keywords"][key] = f"error: {type(error).__name__}"
             sleep(cfg.itunes_delay)
     storefronts = app.rating_storefronts or sorted(set(app.keywords) | set(DEFAULT_RATING_STOREFRONTS))
+    shots: List[str] = []
     for country in storefronts:
         try:
             result = (get("lookup", {"id": app.app_id, "country": country}).get("results") or [{}])[0]
@@ -321,6 +346,8 @@ def fetch_ranks(cfg, app, log: Log = print, today: Optional[str] = None, sleep=t
             if result.get("userRatingCount"):
                 out["ratings"][country] = [result["userRatingCount"], round(result.get("averageUserRating") or 0, 2)]
             out["artwork"] = out.get("artwork") or result.get("artworkUrl512") or result.get("artworkUrl100")
+            shots = shots or [u for u in (result.get("screenshotUrls") or result.get("ipadScreenshotUrls") or [])
+                              if isinstance(u, str)]
         except Exception:
             pass
         sleep(cfg.itunes_delay)
@@ -328,6 +355,8 @@ def fetch_ranks(cfg, app, log: Log = print, today: Optional[str] = None, sleep=t
         out.pop("artwork", None)
     elif not fetch_icon(cfg, app, out["artwork"], get_bytes):
         log("ranks: the App Store icon could not be saved (the Wrapped shows the app name only)")
+    if shots:   # public images, from the same lookup: the Wrapped deals them as cards; without them, colour cards
+        fetch_screenshots(cfg, app, shots, get_bytes)
     write_json(os.path.join(ensure_dir(os.path.join(cfg.app_dir(app.app_id), "ranks")), today + ".json"), out)
     ranked = sum(1 for v in out["keywords"].values() if isinstance(v, int))
     log(f"ranks: in the top 200 for {ranked}/{len(out['keywords'])} tracked keyword(s); "

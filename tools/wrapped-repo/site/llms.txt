@@ -1,6 +1,6 @@
 # App Store Wrapped
 
-> An open-source Agent Skill for Claude Code and Codex. It turns an iOS or macOS developer's own App Store Connect data into an animated "Wrapped" story with music (1080x1920, up to nine scenes, about 50 s), a 1080x1350 card, and MP4 and PNG files to post. Percentages only by default, so no download count leaks. It runs locally and read-only, with the Python standard library; the browser encodes the video.
+> An open-source Agent Skill for Claude Code and Codex. It turns an iOS or macOS developer's own App Store Connect data into an animated "Wrapped" story with music (1080x1920, up to ten scenes, about 50 s), a 1080x1350 card, and MP4 and PNG files to post. Percentages only by default, so no download count leaks. It runs locally and read-only, with the Python standard library; the browser encodes the video.
 
 Install in Claude Code: `/plugin install app-store-wrapped --marketplace nicovlr/app-store-wrapped` (in a terminal: `claude plugin install app-store-wrapped --marketplace nicovlr/app-store-wrapped`).
 Install for Codex, Cursor, Gemini CLI and other agents: `npx skills add nicovlr/app-store-wrapped --skill '*' -a codex -g -y`, or `git clone https://github.com/nicovlr/app-store-wrapped && ./app-store-wrapped/install.sh --agents` (both put the skills in ~/.agents/skills). Then ask the agent: "make my App Store Wrapped 2026".

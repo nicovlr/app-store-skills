@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import datetime as dt
+import glob
 import json
 import os
+import re
 from collections import Counter
 from typing import List, Optional, Tuple
 
@@ -86,6 +88,10 @@ class AppData:
         # the App Store icon, saved by `fetch` with the ranks (None until then)
         self.icon = next((p for p in (os.path.join(self.dir, "icon.png"), os.path.join(self.dir, "icon.jpg"))
                           if os.path.exists(p)), None)
+        # its first App Store screenshots, saved with the icon (none until then)
+        self.shots = sorted((p for p in glob.glob(os.path.join(self.dir, "shot-*.*"))
+                             if re.fullmatch(r"shot-\d+\.(png|jpg)", os.path.basename(p))),
+                            key=lambda p: int(re.findall(r"\d+", os.path.basename(p))[0]))
 
     def _snapshots(self) -> List[Tuple[str, dict]]:
         folder = os.path.join(self.dir, "ranks")

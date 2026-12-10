@@ -32,24 +32,47 @@ def counter(text: str) -> dict:
 
 FACTS = ("takeoff", "peak", "world", "rating", "day_one", "rank", "persona")
 
-# The story's timeline. Durations are seconds on a 120 BPM grid (a beat is 0.5 s, a bar 2 s), so music can be
-# cut on the beat. PLAY is the order on screen; KEEP is the order in which scenes get a place while the film
-# stays within BUDGET seconds. motion.js plays exactly the list film_data() puts in "scenes".
-BEAT = 0.5
-SCENE_SECONDS = {"open": 5.0, "takeoff": 5.0, "month": 5.0, "peak": 5.0, "headline": 5.0, "world": 5.0, "rank": 5.0,
-                 "rating": 5.0, "day_one": 5.0, "persona": 5.0, "finale": 10.0, "card": 6.5}
-# how much slower than drawn every animation of a film plays (the story was too fast to read at 1)
-PACE = {"story": 1.5, "card": 1.0}
-# The year's shape first (a takeoff, else the best month), then its biggest day, who sent the users, where they
-# are, what they say, how long they stay, and who the app is. "month" plays only without a takeoff, "rank" only
-# when the world scene (which carries it) does not play.
-PLAY = ("open", "takeoff", "month", "peak", "headline", "world", "rank", "rating", "day_one", "persona", "finale")
+# The story's timeline. Durations are whole bars of a 120 BPM grid (a beat is 0.5 s, a bar 2 s): every cut and
+# every reveal lands on a downbeat of the music. PLAY is the order on screen; KEEP is the order in which scenes get
+# a place while the film stays within BUDGET seconds. motion.js plays exactly the list film_data() puts in "scenes".
+BEAT, BAR = 0.5, 2.0
+SCENE_SECONDS = {"open": 4.0, "takeoff": 6.0, "month": 6.0, "peak": 4.0, "headline": 6.0, "world": 4.0,
+                 "rank": 4.0, "rating": 4.0, "day_one": 4.0, "persona": 6.0, "finale": 8.0, "card": 6.0}
+# how much slower than drawn every animation of a film plays (1: the scenes are drawn at the speed they play)
+PACE = {"story": 1.0, "card": 1.0}
+# The year's shape first (a takeoff, else the best month), its biggest day, who sent the users, where they are,
+# what they say, how long they stay, where they find it, and who the app is. "month" plays only without a takeoff.
+PLAY = ("open", "takeoff", "month", "peak", "headline", "world", "rating", "day_one", "rank", "persona", "finale")
 KEEP = ("headline", "takeoff", "month", "persona", "peak", "world", "rating", "day_one", "rank")
 BUDGET = 50.0
 SOURCE_HEADLINES = ("referrer", "search")     # the headline kinds that are a share of the sources
-# Words only the film says: what the top referring app does (after its name), and who a quote is by.
-WORDS = {"en": {"hook": "recommends {app}.", "by": "App Store review"},
-         "fr": {"hook": "recommande {app}.", "by": "Avis sur l'App Store"}}
+PERSONAS = ("rocket", "ai_pick", "globetrotter", "magnet", "showcase", "word_of_mouth", "local_hero", "search",
+            "steady", "newcomer")
+# Words only the film says. Every scene's label, question and line; the numbers come from the facts.
+WORDS = {
+    "en": {"hook": "recommends {app}.", "by": "App Store review",
+           "wrapped": "App Store Wrapped", "question": "Which app sent|you the most users?",
+           "change_q": "And compared|with before?", "ref_pill": "Your #1 referring app", "ref_tile": "#1 referring app",
+           "peak_pill": "Your biggest day", "avg_day": "an average day", "legend": "= 1 average day",
+           "world_pill": "Your top countries", "rest": "Everywhere else", "rating_pill": "Your average rating",
+           "out_of": "out of 5.", "love": "They love it.", "like": "They like it a lot.", "fine": "They like it.",
+           "rank_pill": "Your best search rank", "rank_line": "in App Store search, {country}",
+           "persona_q": "Your app's|personality is…", "also": "Also", "month_q": "Your year,|month by month.",
+           "tile_month": "in {month}", "tile_peak": "peak, {date}", "tile_rating": "rating",
+           "tile_search": "from App Store search", "tile_countries": "Where they are", "make": "Make yours:",
+           "articles": "The"},
+    "fr": {"hook": "recommande {app}.", "by": "Avis sur l'App Store",
+           "wrapped": "App Store Wrapped", "question": "Quelle app vous a|envoyé le plus de monde ?",
+           "change_q": "Et par rapport|à avant ?", "ref_pill": "Votre app n°1 d'origine", "ref_tile": "App n°1 d'origine",
+           "peak_pill": "Votre plus gros jour", "avg_day": "un jour moyen", "legend": "= 1 jour moyen",
+           "world_pill": "Vos pays en tête", "rest": "Partout ailleurs", "rating_pill": "Votre note moyenne",
+           "out_of": "sur 5.", "love": "Ils adorent.", "like": "Ils l'aiment beaucoup.", "fine": "Ils l'aiment bien.",
+           "rank_pill": "Votre meilleur classement", "rank_line": "dans la recherche App Store, {country}",
+           "persona_q": "La personnalité|de votre app…", "also": "Aussi", "month_q": "Votre année,|mois par mois.",
+           "tile_month": "en {month}", "tile_peak": "pic, le {date}", "tile_rating": "note",
+           "tile_search": "via la recherche App Store", "tile_countries": "Où ils sont", "make": "Faites le vôtre :",
+           "articles": "Le|La|Les|L'"},
+}
 
 
 def fact_counter(text: str) -> dict:
@@ -70,9 +93,10 @@ def fact_counter(text: str) -> dict:
     return counter(text)
 
 
-def icon_data_url(path: Optional[str]) -> Optional[str]:
-    """The app icon as a data: URL the canvas can draw (a PNG or JPEG of at most 5 MB), else None."""
-    if not path or not os.path.isfile(path) or os.path.getsize(path) > 5_000_000:
+def icon_data_url(path: Optional[str], limit: int = 5_000_000) -> Optional[str]:
+    """The app icon (or a screenshot) as a data: URL the canvas can draw (a PNG or JPEG of at most `limit` bytes),
+    else None."""
+    if not path or not os.path.isfile(path) or os.path.getsize(path) > limit:
         return None
     with open(path, "rb") as f:
         raw = f.read()
@@ -172,6 +196,11 @@ def film_data(card: dict, film: str = "story", accent: str = ACCENT) -> dict:
                   "lede": t["cover_lede"], "go": t["cover_go"]},
         "headline": None, "growth": None, "sources": None, "retention": None, "card_sources": None, "stats": [],
         "icon": icon_data_url(card.get("icon")),
+        # the App Store screenshots saved by fetch (none: the story deals colour cards instead)
+        "shots": [u for u in (icon_data_url(x, 1_500_000) for x in (card.get("shots") or [])[:3]) if u]
+        if film == "story" else [],
+        "words": dict(WORDS.get(lang, WORDS["en"])),
+        "months": None,
     }
     h = card.get("headline")
     if h:
@@ -228,21 +257,32 @@ def film_data(card: dict, film: str = "story", accent: str = ACCENT) -> dict:
         src = facts[fact["key"]]
         if fact["key"] == "rank":                   # the search term is typed before the position shows
             fact.update({"term": src.get("term", ""), "country": src.get("country", "")})
-        elif fact["key"] == "takeoff":              # bars per month, flat for months, then the best one
+        elif fact["key"] == "takeoff":              # bands per month, the quiet ones, then the best one
             fact.update({"head": src["head"], "month": src["month"], "quiet": src["quiet"],
                          "months": [dict(m, share=coarse(m["share"])) for m in src["months"]],
-                         "then": src.get("then", "")})
+                         "then": src.get("then", ""), "before": counter(src.get("before", ""))})
         elif fact["key"] == "peak":
             fact.update({"name": src["name"], "date": src["date"]})
         elif fact["key"] == "world":                # country codes: the page names them in its language
+            rest = rest_share(src["top"])
             fact.update({"count": src["count"], "top": [{"code": c["code"], "share": coarse(c["share"]),
-                                                          "value": counter(c["value"])} for c in src["top"]]})
+                                                          "value": counter(c["value"])} for c in src["top"]],
+                         "rest": coarse(rest), "rest_value": counter(WR.fmt_pct(rest * 100))})
         elif fact["key"] == "rating":
             fact.update({"stars": round(src.get("stars", 0), 2), "quote": src.get("quote"),
                          "by": WORDS.get(lang, WORDS["en"])["by"]})
-        elif fact["key"] == "persona":
+        elif fact["key"] == "persona":              # the slot reel spins through every personality first
             fact.update({"key": "persona", "name": src["name"], "why": src["why"], "also": src["also"],
-                         "trait": src["key"], "country": src.get("country", "")})
+                         "trait": src["key"], "country": src.get("country", ""),
+                         "reel": [t["persona_" + k] for k in PERSONAS]})
+    best = card.get("best_month")
+    if card.get("months") and best:                 # the best-month scene: every month as a band
+        name = WR.month_name(best["month"], lang)
+        d["months"] = {"items": [{"label": m["label"], "name": m["name"], "share": coarse(m["share"]),
+                                  "best": (m.get("year"), m.get("month")) == (best["year"], best["month"])}
+                                 for m in card["months"]],
+                       "month": name, "value": counter(WR.fmt_pct(best["share"] * 100)), "text": t["best_text"],
+                       "label": t["best_label"]}
     growth = d["growth"]
     have = {"headline": bool(d["headline"]), "return": bool(d["retention"]),
             # a curve alone says nothing: it plays with the best month, or with a change the headline did not use
@@ -250,8 +290,6 @@ def film_data(card: dict, film: str = "story", accent: str = ACCENT) -> dict:
     have.update({fact["key"]: True for fact in d["facts"]})
     if have.get("takeoff"):
         have["month"] = False
-    if have.get("world"):
-        have["rank"] = False
     d["poster"] = poster(card, d, t)
     d["scenes"] = timeline(have) if film == "story" else [{"name": "card", "dur": SCENE_SECONDS["card"]}]
     d["pace"] = PACE[film]
@@ -300,7 +338,85 @@ def poster(card: dict, d: dict, t: dict) -> dict:
         stats.append((facts["peak"]["value"], t["poster_peak"].format(date=facts["peak"]["name"])))
     out["stats"] = [{"value": fact_counter(v), "text": x, "star": v == facts.get("rating", {}).get("value")}
                     for v, x in stats[:4]]
+    out["tiles"], out["rows"] = pack(card_tiles(card, t))
     return out
+
+
+def rest_share(top: List[dict]) -> float:
+    """What the top countries leave to every other country."""
+    return max(0.0, 1.0 - sum(c["share"] for c in top))
+
+
+def card_tiles(card: dict, t: dict) -> List[dict]:
+    """The share card's tiles, the strongest first: app icons with one number (span 1) and widgets (span 2)."""
+    lang = card["lang"]
+    w = WORDS.get(lang, WORDS["en"])
+    facts = card.get("facts") or {}
+    head = card.get("headline") or {}
+    out: List[dict] = []
+    if head.get("kind") == "referrer" and head.get("name"):
+        out.append({"kind": "ref", "span": 2, "head": w["ref_tile"], "name": head["name"],
+                    "value": counter(head["value"]), "text": t["poster_referrer"], "label": t["poster_sources"]})
+    elif head.get("kind") in ("search", "change"):
+        label = w["tile_search"] if head["kind"] == "search" else next(
+            (x["label"] for x in card.get("all_tiles", []) if x["key"] == "change"), "")
+        out.append({"kind": "stat", "span": 1, "value": counter(head["value"]), "label": label})
+    if card["absolute"] and (card.get("downloads") or {}).get("now"):
+        out.append({"kind": "total", "span": 2, "value": {"text": WR.fmt_int(card["downloads"]["now"], lang)},
+                    "label": t["total"]})
+    if "takeoff" in facts:
+        out.append({"kind": "stat", "span": 1, "value": counter(facts["takeoff"]["value"]),
+                    "label": w["tile_month"].format(month=facts["takeoff"]["month"])})
+    elif card.get("best_month"):
+        b = card["best_month"]
+        out.append({"kind": "stat", "span": 1, "value": counter(WR.fmt_pct(b["share"] * 100)),
+                    "label": w["tile_month"].format(month=WR.month_name(b["month"], lang))})
+    if "peak" in facts:
+        out.append({"kind": "stat", "span": 1, "value": fact_counter(facts["peak"]["value"]),
+                    "label": w["tile_peak"].format(date=facts["peak"]["name"])})
+    if facts.get("rating", {}).get("value"):
+        out.append({"kind": "stat", "span": 1, "value": fact_counter(facts["rating"]["value"]), "star": True,
+                    "label": w["tile_rating"]})
+    if "day_one" in facts:
+        out.append({"kind": "stat", "span": 1, "value": fact_counter(facts["day_one"]["value"]),
+                    "label": t["poster_day_one"]})
+    if "rank" in facts:
+        out.append({"kind": "stat", "span": 1, "value": fact_counter(facts["rank"]["value"]),
+                    "sub": ("« {} »" if lang == "fr" else "“{}”").format(facts["rank"]["term"]),
+                    "label": t["poster_rank"].format(country=facts["rank"]["country"])})
+    if "world" in facts:
+        out.append({"kind": "bars", "span": 2, "head": t["poster_countries"], "label": w["tile_countries"],
+                    "items": [{"code": c["code"], "share": coarse(c["share"]),
+                               "text": WR.fmt_pct(c["share"] * 100)} for c in facts["world"]["top"]]})
+    if card.get("sources") and head.get("kind") != "referrer":
+        top = sorted(card["sources"], key=lambda s: -s["share"])[:3]
+        out.append({"kind": "bars", "span": 2, "head": t["poster_sources"], "label": t["sources"],
+                    "items": [{"label": t["short_" + s["key"]], "share": coarse(s["share"]),
+                               "text": WR.fmt_pct(s["share"] * 100)} for s in top]})
+    for x in card.get("all_tiles", []):              # the card's own numbers, when the story did not tell them
+        if (x["key"] in ("return1", "return7") or (x["key"] == "change" and head.get("kind") != "change")
+                or (x["key"] == "countries" and "world" not in facts)):
+            out.append({"kind": "stat", "span": 1, "value": counter(x["value"]), "label": x["label"]})
+    return out
+
+
+def pack(tiles: List[dict], cols: int = 3, rows: int = 3):
+    """Place the tiles on a grid of `rows` rows of `cols` units, in order of interest: each takes the first row
+    with room for it (so a small tile fills a gap a wide one left), and what does not fit is left out.
+    Returns (the tiles placed, each with its "row" and "col"; the units used in each row)."""
+    used: List[int] = []
+    placed: List[dict] = []
+    for tile in tiles:
+        row = next((r for r, n in enumerate(used) if n + tile["span"] <= cols), None)
+        if row is None:
+            if len(used) == rows or tile["span"] > cols:
+                continue
+            used.append(0)
+            row = len(used) - 1
+        placed.append(dict(tile, row=row, col=used[row]))
+        used[row] += tile["span"]
+    placed.sort(key=lambda x: (x["row"], x["col"]))
+    return placed, used
 
 
 def tight(obj):
@@ -317,124 +433,127 @@ def tight(obj):
 
 
 STYLE = """
-  :root { color-scheme: dark; }
-  html, body { height: 100%%; margin: 0; overflow: hidden; background: #0e0e10; color: #f2ede2;
-               font-family: system-ui, -apple-system, sans-serif; }
+  :root { color-scheme: dark; --paper: #fbf3ea; --ink: #15130f; --a: #ff4b1f; --b: #1fd3b0; --c: #2d5bff;
+          --y: #ffe066; --on-c: #fbf3ea; --on-a: #15130f; --on-y: #15130f; }
+  html, body { height: 100%%; margin: 0; overflow: hidden; background: #0e0e10; color: var(--paper);
+               font-family: system-ui, -apple-system, "Helvetica Neue", sans-serif; }
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .frame { position: relative; flex: none; aspect-ratio: %(w)s / %(h)s; cursor: pointer;
+  .frame { position: relative; flex: none; aspect-ratio: %(w)s / %(h)s; cursor: pointer; container-type: size;
            height: min(94vh, calc(100vw * %(h)s / %(w)s)); height: min(94dvh, calc(100vw * %(h)s / %(w)s));
            touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-           -webkit-tap-highlight-color: transparent; }
+           -webkit-tap-highlight-color: transparent; border-radius: clamp(14px, 2.2vh, 28px); overflow: hidden;
+           box-shadow: 0 0 0 3px var(--ink), 0 30px 90px rgba(0, 0, 0, .55); }
   canvas { width: 100%%; height: 100%%; display: block; }
-  .bars { position: absolute; left: 3%%; right: 3%%; top: 1.1%%; display: flex; gap: 4px; pointer-events: none;
-          mix-blend-mode: difference; }
-  .bars span { flex: 1; height: 3px; background: rgba(255, 255, 255, .3); overflow: hidden; }
-  .bars i { display: block; height: 100%%; width: 0; background: #fff; }
-  button { font: inherit; font-size: 14px; font-weight: 650; background: none; border: 0; padding: 4px 0;
-           border-bottom: 2px solid currentColor; color: inherit; cursor: pointer; }
-  button:disabled { opacity: .45; cursor: progress; }
-  button:focus-visible { outline: 2px solid %(accent)s; outline-offset: 4px; }
-  /* the player: the story in a rounded frame, a soft light of the scene's colour behind it, round controls */
+  /* the controls: stickers, as the story draws them. Ink outline, hard ink shadow, heavy type */
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible { outline: 4px solid var(--y); outline-offset: 3px; }
+  .sticker, .round, .go, .actions button, .swatches button {
+    border: 3px solid var(--ink); box-shadow: 0 5px 0 var(--ink); transition: transform .12s ease, box-shadow .12s ease; }
+  .round:active, .go:active, .actions button:active, .swatches button:active {
+    transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+  .bars { position: absolute; left: 3%%; right: 3%%; top: 1.2%%; display: flex; gap: 5px; pointer-events: none;
+          z-index: 3; }
+  .bars span { flex: 1; height: 7px; border-radius: 4px; background: rgba(21, 19, 15, .28); overflow: hidden;
+               box-shadow: 0 0 0 1.5px rgba(251, 243, 234, .55); }
+  .bars i { display: block; height: 100%%; width: 0; background: var(--paper); border-radius: 4px; }
   .glow { position: fixed; left: 50%%; top: 50%%; width: 120vmax; height: 120vmax; border-radius: 50%%;
-          transform: translate(-50%%, -50%%); background: #222; opacity: .32; filter: blur(140px);
-          transition: background-color .9s ease; pointer-events: none; }
+          transform: translate(-50%%, -50%%); background: #222; opacity: .38; filter: blur(140px);
+          transition: background-color .5s ease; pointer-events: none; }
   .stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 28px;
            max-width: 100vw; }
-  .frame { border-radius: clamp(14px, 2.2vh, 28px); overflow: hidden; box-shadow: 0 30px 90px rgba(0, 0, 0, .5); }
-  .round { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%%; display: grid;
-           place-items: center; background: rgba(0, 0, 0, .22); color: #fff; cursor: pointer;
-           transition: background .2s ease, transform .2s ease; }
-  .round:hover { background: rgba(0, 0, 0, .36); }
-  .round:active { transform: scale(.92); }
-  .round svg { width: 20px; height: 20px; display: block; }
-  .nav { width: 64px; height: 64px; background: rgba(255, 255, 255, .08); flex: none; }
-  .nav:hover { background: rgba(255, 255, 255, .16); }
-  .nav svg { width: 26px; height: 26px; }
-  .tools { position: absolute; right: 3.2%%; top: 3.2%%; display: flex; gap: 10px; }
+  .round { width: 54px; height: 54px; padding: 0; border-radius: 50%%; display: grid; place-items: center;
+           background: var(--paper); color: var(--ink); }
+  .round svg { width: 24px; height: 24px; display: block; }
+  .nav { width: 76px; height: 76px; flex: none; background: var(--y); color: var(--ink); }
+  .nav:hover { transform: rotate(-6deg) scale(1.05); }
+  .nav svg { width: 32px; height: 32px; }
+  .tools { position: absolute; right: 3.4%%; top: 4.2%%; display: flex; gap: 12px; z-index: 3; }
   .round .i-play, .round .i-off { display: none; }
   body.paused .round .i-play, body.ended .round .i-play { display: block; }
   body.paused .round .i-pause, body.ended .round .i-pause { display: none; }
   body.muted .round .i-off { display: block; }
   body.muted .round .i-on { display: none; }
-  .pill { position: absolute; left: 50%%; top: 50%%; transform: translate(-50%%, -50%%) scale(.9); opacity: 0;
-          padding: 11px 22px; border-radius: 999px; background: rgba(20, 16, 14, .82); color: #fff;
-          font-size: 13px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase;
-          transition: opacity .18s ease, transform .18s ease; pointer-events: none; }
-  body.paused .pill { opacity: 1; transform: translate(-50%%, -50%%) scale(1); }
+  .pill { position: absolute; left: 50%%; top: 50%%; z-index: 3; transform: translate(-50%%, -50%%) rotate(-4deg) scale(.6);
+          opacity: 0; padding: 16px 30px; border-radius: 999px; background: var(--y); color: var(--ink);
+          border: 3px solid var(--ink); box-shadow: 0 6px 0 var(--ink); font-size: 22px; font-weight: 900;
+          letter-spacing: .08em; text-transform: uppercase; transition: opacity .15s ease, transform .2s cubic-bezier(.3,1.6,.5,1);
+          pointer-events: none; }
+  body.paused .pill { opacity: 1; transform: translate(-50%%, -50%%) rotate(-4deg) scale(1); }
   body:not(.started) .tools, body:not(.started) .bars { visibility: hidden; }
   body.card .nav, body.card .bars { display: none; }
   @media (max-width: 760px), (pointer: coarse) {
     .nav { display: none; }
     .frame { border-radius: 0; box-shadow: none; }
   }
-  /* the cover, before the first tap (the tap lets the music start): the app's colours, its icon, big type */
-  :root { --cream: #f2ede2; --ink: #15130f; --a: #ff4b1f; --b: #111; }
-  .frame { container-type: size; }
-  .start { position: absolute; inset: 0; overflow: hidden; background: var(--cream); color: var(--ink);
-           pointer-events: none; transition: opacity .35s ease, visibility 0s linear .35s; }
+  /* the cover, before the first tap (the tap lets the music start): the app's colours, its icon slapped on a band,
+     big type from the bottom up, the button last. A column, so nothing overlaps whatever the language */
+  .start { position: absolute; inset: 0; z-index: 4; overflow: hidden; background: var(--c); color: var(--on-c);
+           display: flex; flex-direction: column; padding: 7cqh 7cqw 7cqh; box-sizing: border-box;
+           pointer-events: none; transition: opacity .3s ease, visibility 0s linear .3s; }
   body.started .start { opacity: 0; visibility: hidden; }
-  .start .sun { position: absolute; width: 58cqw; height: 58cqw; right: -17cqw; top: -9cqw; border-radius: 50%%;
-                background: var(--a); }
-  .start .icon { position: absolute; width: 27cqw; height: 27cqw; right: 9cqw; top: 9cqw; border-radius: 22.5%%;
-                 transform: rotate(-9deg); object-fit: cover; }
+  .start .band { position: absolute; left: -20cqw; right: -20cqw; top: 17cqh; height: 12cqh; background: var(--a);
+                 transform: rotate(-8deg); box-shadow: 0 0 0 1.2cqw var(--ink); }
+  .start .icon { position: absolute; width: 34cqw; height: 34cqw; right: 8cqw; top: 8cqh; border-radius: 22.5%%;
+                 transform: rotate(8deg); object-fit: cover; border: 1.3cqw solid var(--paper);
+                 box-shadow: 1.6cqw 2.2cqw 0 var(--ink); background: var(--ink); }
   .start .icon[hidden] { display: none; }
-  .start .cards { position: absolute; right: -10cqw; bottom: -5cqh; width: 33cqw; height: 42cqw; }
-  .start .cards i { position: absolute; inset: 0; border-radius: 13%%; }
-  .start .cards i:first-child { background: var(--b); transform: translate(-46%%, 6%%) rotate(-14deg); }
-  .start .cards i:last-child { background: var(--a); transform: rotate(10deg); }
-  .start .text { position: absolute; left: 7cqw; right: 7cqw; top: 23cqh; }
-  .start .kicker { margin: 0 0 2.4cqw; font: 700 3.1cqw/1.2 ui-monospace, "SF Mono", Menlo, monospace;
-                   letter-spacing: .14em; text-transform: uppercase; }
-  .start h1 { margin: 0; font-size: 15.5cqw; font-weight: 900; line-height: .9; letter-spacing: -.055em; }
+  .start .text { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; }
+  .start .kicker { align-self: flex-start; margin: 0 0 auto; padding: 1.6cqw 3.2cqw; border-radius: 999px;
+                   background: var(--ink); color: var(--paper); font-size: 3.3cqw; font-weight: 850;
+                   letter-spacing: .06em; text-transform: uppercase; }
+  .start h1 { margin: 4cqh 0 0; font-size: min(17cqw, 9.6cqh); font-weight: 900; font-stretch: ultra-condensed;
+              line-height: .88; letter-spacing: -.01em; text-transform: uppercase; overflow-wrap: anywhere; }
   .start h1 span { display: block; }
-  .start .lede { margin: 5cqw 0 0; max-width: 70cqw; font-size: 4.5cqw; font-weight: 550; line-height: 1.28;
-                 letter-spacing: -.01em; }
-  .start .bottom { position: absolute; left: 7cqw; right: 7cqw; bottom: 8cqh; }
-  .start .go { pointer-events: auto; display: inline-flex; align-items: center; gap: 3cqw; border: 0;
-               padding: 3.6cqw 7cqw 3.6cqw 5.6cqw; border-radius: 999px; background: var(--ink); color: var(--cream);
-               font-size: 5.6cqw; font-weight: 850; letter-spacing: -.02em; cursor: pointer;
-               transition: transform .2s ease; }
-  .start .go:hover { transform: scale(1.03); }
-  .start .go svg { width: 4.4cqw; height: 4.4cqw; }
-
-  body.loading .start .go { opacity: .55; animation: wait 1s ease-in-out infinite alternate; }
-  @keyframes wait { to { opacity: .9; } }
-  /* the share slide, one more segment after the last scene: the bars, the folio and the round controls stay;
-     the poster to save as an image or a video, in the colour the person picks. Same type and buttons as the cover */
-  .bars, .tools, .pill { z-index: 3; }
-  .start { z-index: 4; }
+  .start h1 span:nth-child(2) { color: var(--y); -webkit-text-stroke: .5cqw var(--ink); paint-order: stroke fill; }
+  .start .lede { margin: 3cqh 0 0; max-width: 80cqw; font-size: min(4.4cqw, 2.5cqh); font-weight: 750;
+                 line-height: 1.25; }
+  .start .bottom { position: relative; margin-top: 4cqh; }
+  .start .go { pointer-events: auto; display: inline-flex; align-items: center; gap: 3cqw; border-width: .7cqw;
+               box-shadow: 0 1.4cqw 0 var(--ink); padding: 3.8cqw 8cqw 3.8cqw 6cqw; border-radius: 999px;
+               background: var(--y); color: var(--ink); font-size: 7cqw; font-weight: 900; font-stretch: condensed;
+               letter-spacing: .01em; text-transform: uppercase; transform: rotate(-3deg); }
+  .start .go:hover { transform: rotate(-3deg) scale(1.04); }
+  .start .go svg { width: 6cqw; height: 6cqw; }
+  body.loading .start .go { opacity: .6; animation: wait 1s ease-in-out infinite alternate; }
+  @keyframes wait { to { opacity: .95; } }
+  /* the share slide, one more segment after the last scene: the poster to save as an image or a video, in the
+     colour the person picks, and the buttons. The bars and the round controls stay */
   .final { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center;
-           justify-content: space-between; padding: 10.4cqh 6cqw 2.6cqh; box-sizing: border-box; cursor: default;
-           background: var(--cream); color: var(--ink); opacity: 0; visibility: hidden;
-           transition: opacity .4s ease, visibility 0s linear .4s; }
-  body.ended .final { opacity: 1; visibility: visible; transition: opacity .4s ease, visibility 0s; }
-  .final .folio { position: absolute; left: 6.67cqw; top: 5.83cqh; transform: translateY(-50%%); display: flex;
-                  align-items: center; gap: 1.5cqw; font-size: 2.22cqw; font-weight: 800; letter-spacing: .1em;
-                  text-transform: uppercase; white-space: nowrap; }
-  .final .folio img { width: 4.44cqw; height: 4.44cqw; border-radius: 22.5%%; }
+           justify-content: space-between; padding: max(12.5cqh, 84px) 6cqw 2.4cqh; box-sizing: border-box; cursor: default;
+           background: var(--ink); color: var(--paper); opacity: 0; visibility: hidden;
+           transition: opacity .3s ease, visibility 0s linear .3s; }
+  body.ended .final { opacity: 1; visibility: visible; transition: opacity .3s ease, visibility 0s; }
+  .final .folio { position: absolute; left: 6.5cqw; top: calc(4.2%% + 27px); transform: translateY(-50%%); display: flex;
+                  align-items: center; gap: 1.8cqw; font-size: 3.2cqw; font-weight: 900; white-space: nowrap;
+                  max-width: calc(93.5cqw - 140px); overflow: hidden; }
+  .final .folio span { overflow: hidden; text-overflow: ellipsis; }
+  .final .folio img { width: 6cqw; height: 6cqw; border-radius: 22.5%%; }
   .final .folio img[hidden] { display: none; }
-  .final .folio span { opacity: .6; margin-left: .5cqw; }
-  .final .kicker { margin: 0; font: 700 3.1cqw/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .14em;
-                   text-transform: uppercase; text-align: center; }
-  .final .poster { position: relative; flex: none; height: 62cqh; aspect-ratio: %(w)s / %(h)s; }
-  body.card .final .poster { height: 52cqh; }
-  .final canvas { outline: .3cqw solid var(--ink); }
-  .swatches { position: absolute; left: calc(100%% + 3.2cqw); top: 0; display: flex; flex-direction: column;
-              gap: 2.4cqw; }
-  .swatches button { width: 8.4cqw; height: 8.4cqw; padding: 0; border: 0; border-radius: 0; cursor: pointer;
-                     outline: .3cqw solid var(--ink); transition: transform .15s ease; }
-  .swatches button[aria-pressed="true"] { outline-width: .9cqw; }
-  .swatches button:hover { transform: scale(1.07); }
-  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 2cqw; width: 100%%; }
-  .actions button { border: .5cqw solid var(--ink); border-radius: 999px; padding: 2.5cqw 1cqw; font-size: 3.7cqw;
-                    font-weight: 850; letter-spacing: -.02em; white-space: nowrap; color: var(--ink);
-                    cursor: pointer; transition: transform .2s ease; }
-  .actions button:hover { transform: scale(1.03); }
-  .actions .solid { background: var(--ink); color: var(--cream); }
+  .final .folio span { opacity: .7; font-size: 2.4cqw; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+  .final .kicker { margin: 0; font-size: 6.4cqw; font-weight: 900; font-stretch: ultra-condensed; line-height: 1;
+                   text-align: center; text-transform: uppercase; }
+  .final .poster { position: relative; flex: none; height: 54cqh; aspect-ratio: %(w)s / %(h)s; }
+  body.card .final .poster { height: 46cqh; }
+  .final canvas { border-radius: 2cqw; box-shadow: 0 0 0 .7cqw var(--paper), 1.6cqw 2cqw 0 .7cqw var(--a);
+                  transform: rotate(-2deg); }
+  .swatches { position: absolute; left: calc(100%% + 3.6cqw); top: 0; display: flex; flex-direction: column;
+              gap: 2.6cqw; }
+  .swatches button { width: 8.6cqw; height: 8.6cqw; padding: 0; border-radius: 2.2cqw; border-color: var(--paper);
+                     box-shadow: 0 .9cqw 0 var(--paper); }
+  .swatches button[aria-pressed="true"] { transform: rotate(-10deg) scale(1.12); outline: .7cqw solid var(--y);
+                                          outline-offset: .5cqw; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 3cqw 2.6cqw; width: 100%%; }
+  .actions button { border-radius: 999px; padding: 2.8cqw 1cqw; font-size: 4.2cqw; font-weight: 900;
+                    letter-spacing: -.01em; white-space: nowrap; color: var(--ink); background: var(--paper);
+                    border-color: var(--paper); box-shadow: 0 1.1cqw 0 rgba(251, 243, 234, .45); }
+  .actions .solid { background: var(--y); border-color: var(--y); }
+  .actions #video { background: var(--a); border-color: var(--a); color: var(--on-a); }
+  .actions button:hover { transform: translateY(-2px) rotate(-1deg); }
+  .actions button:disabled { opacity: .6; cursor: progress; }
   .actions button[hidden] { display: none; }
   .actions button[hidden] + button { grid-column: span 2; }
-  .final .status { margin: 0; min-height: 1.4em; font: 500 2.5cqw/1.4 ui-monospace, "SF Mono", Menlo, monospace;
-                   opacity: .7; text-align: center; }
+  .final .status { margin: 0; min-height: 1.4em; font-size: 2.8cqw; font-weight: 700; opacity: .8;
+                   text-align: center; }
 """
 
 
@@ -495,8 +614,7 @@ def page(card: dict, data: dict) -> str:
     <button id="mute" class="round" aria-label="{escape(ui['mute'])}" title="{escape(ui['mute'])}">{ICONS['on']}{ICONS['off']}</button>
   </div>
   <div class="pill">{escape(ui['paused'])}</div>
-  <div class="start" id="cover"><i class="sun"></i><img class="icon" id="cover-icon" alt="" hidden>
-    <div class="cards"><i></i><i></i></div>
+  <div class="start" id="cover"><i class="band"></i><img class="icon" id="cover-icon" alt="" hidden>
     <div class="text"><p class="kicker">{escape(cover['kicker'])}</p>
       <h1>{"".join(f"<span>{escape(line)}</span>" for line in cover['title'])}</h1>
       <p class="lede">{escape(cover['lede'])}</p></div>

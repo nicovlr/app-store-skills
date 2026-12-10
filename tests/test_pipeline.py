@@ -244,6 +244,45 @@ class FetchHelpersTest(unittest.TestCase):
         shutil.rmtree(tmp)
 
 
+    def test_screenshots(self):
+        """The first App Store screenshots come with the icon, from the same public lookup: three at most, saved
+        next to the icon; one that cannot be read is skipped, and older ones are removed."""
+        tmp = tempfile.mkdtemp()
+        cfg = config.load(make_config(tmp, itunes_delay=0), env={})
+        art = "https://is1-ssl.mzstatic.com/image/thumb/Purple/v4/ab/AppIcon/512x512bb.jpg"
+        shots = [f"https://is1-ssl.mzstatic.com/image/thumb/Purple/v4/ab/shot{i}/392x696bb.jpg" for i in range(5)]
+        asked = []
+
+        def lookup(path, params):
+            return {"results": [{"artworkUrl512": art, "screenshotUrls": shots}]} if path == "lookup" else {}
+
+        def image(url):
+            asked.append(url)
+            if "shot1" in url:
+                raise OSError("404")
+            return b"\xff\xd8\xff\xe0jpeg" if "shot" in url else PNG
+
+        folder = cfg.app_dir(APP)
+        os.makedirs(folder, exist_ok=True)
+        for name in ("shot-3.jpg", "shot-12.png", "shot-notes.txt"):
+            with open(os.path.join(folder, name), "wb") as f:
+                f.write(b"old")
+        fetch.fetch_ranks(cfg, cfg.apps[0], log=lambda s: None, today="2026-01-21", sleep=lambda s: None,
+                          get=lookup, get_bytes=image)
+        self.assertEqual([u for u in asked if "shot" in u], shots[:3])     # the first three only, asked once
+        data = report.AppData(cfg, cfg.apps[0])
+        self.assertEqual([os.path.basename(p) for p in data.shots], ["shot-1.jpg", "shot-2.jpg"])
+        self.assertTrue(os.path.exists(os.path.join(folder, "shot-notes.txt")))   # not one of ours: left alone
+        self.assertEqual(oct(os.stat(data.shots[0]).st_mode & 0o777), "0o600")
+        self.assertEqual(fetch.fetch_screenshots(cfg, cfg.apps[0], ["https://example.com/a.jpg"]), [])
+        self.assertEqual(report.AppData(cfg, cfg.apps[0]).shots, [])       # the wrong host: nothing kept
+        with open(os.path.join(folder, "shot-10.jpg"), "wb") as f, open(os.path.join(folder, "shot-2.jpg"), "wb") as g:
+            f.write(b"x"), g.write(b"x")
+        self.assertEqual([os.path.basename(p) for p in report.AppData(cfg, cfg.apps[0]).shots],
+                         ["shot-2.jpg", "shot-10.jpg"])                     # in number order
+        shutil.rmtree(tmp)
+
+
 class OpenWrappedTest(unittest.TestCase):
     def test_open_shows_the_story_in_the_browser(self):
         from unittest import mock

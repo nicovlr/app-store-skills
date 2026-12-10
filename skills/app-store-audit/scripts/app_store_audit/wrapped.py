@@ -416,7 +416,8 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
     t = TEXT.get(lang, TEXT["en"])
     d = AppData(cfg, app)
     card = {"app": d.name, "days": days, "absolute": absolute, "lang": lang, "tiles": [], "sources": [],
-            "curve": [], "headline": None, "kind": period, "notes": [], "icon": d.icon}
+            "curve": [], "headline": None, "kind": period, "notes": [], "icon": d.icon,
+            "shots": list(getattr(d, "shots", []))}
 
     # downloads per day: Sales (Pacific, up to 365 days back) when available, else Analytics (UTC)
     kinds = A.sales_by_kind(d.sales_rows)
@@ -603,6 +604,11 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
     # the year's story (a quiet start, then a takeoff), the biggest day, the world, the rating, a review
     total = sum(series.get(x.isoformat(), 0) for x in days_in)
     months = month_shares(series, days_in)
+    if p["kind"] in ("year", "all") and total >= cfg.min_sample and len(months) >= 2:
+        # every month's share, for the story's best-month scene (each month is a band as tall as its share)
+        card["months"] = [{"year": m["year"], "month": m["month"], "label": month_name(m["month"], lang, short=True)
+                           .rstrip("."), "name": month_name(m["month"], lang), "share": round(m["share"], 4)}
+                          for m in months]
     if p["kind"] in ("year", "all") and total >= cfg.min_sample:
         up = takeoff(months)
         if up:
@@ -612,8 +618,9 @@ def card_data(cfg, app, days: int = 30, absolute: bool = False, lang: str = "en"
                 "quiet": up["quiet"], "month": name, "value": fmt_pct(best["share"] * 100),
                 "head": t["fact_takeoff_head"].format(quiet=up["quiet"], month=name),
                 "text": t["fact_takeoff"].format(month=name), "label": t["fact_takeoff_label"],
+                "before": fmt_pct(up["share"] * 100),        # the quiet months together
                 "months": [{"label": month_name(m["month"], lang, short=True).rstrip("."), "share": round(m["share"], 4),
-                            "best": m is best} for m in months]}
+                            "name": month_name(m["month"], lang), "best": m is best} for m in months]}
             fast = faster(months, best)
             if fast:
                 facts["takeoff"]["then"] = t["fact_faster"].format(

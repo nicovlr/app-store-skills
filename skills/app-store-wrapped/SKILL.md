@@ -1,6 +1,6 @@
 ---
 name: app-store-wrapped
-description: Make a shareable, animated "App Store Wrapped" for an iOS or macOS app, like a music-streaming year recap: a story to tap through in the browser (1080x1920, up to 9 scenes, about 50 s, with music), a 1080x1350 card, and MP4 and PNG files to post on X, LinkedIn, Instagram or Threads. For a week, a month, a year ("Wrapped 2026") or since launch, from official App Store Connect data: the app's icon and colours, its takeoff and best month, biggest day, top referring app (ChatGPT and other AI assistants included), top countries, rating and a review, time on day one, best search rank and personality. Percentages only by default, so no volume is revealed. Use when the user asks for a "wrapped", "my year on the App Store", "a card to share", "a #buildinpublic image", "stats I can post", "my month in numbers", or the same in any language ("mon wrapped App Store", "mon année", "une carte à partager", "Bild zum Teilen", "tarjeta para compartir").
+description: Make a shareable, animated "App Store Wrapped" for an iOS or macOS app, like a music-streaming year recap: a story to tap through in the browser (1080x1920, up to 10 scenes, about 50 s, with music), a 1080x1350 card, and MP4 and PNG files to post on X, LinkedIn, Instagram or Threads. For a week, a month, a year ("Wrapped 2026") or since launch, from official App Store Connect data: the app's icon and colours, its takeoff and best month, biggest day, top referring app (ChatGPT and other AI assistants included), top countries, rating and a review, time on day one, best search rank and personality. Percentages only by default, so no volume is revealed. Use when the user asks for a "wrapped", "my year on the App Store", "a card to share", "a #buildinpublic image", "stats I can post", "my month in numbers", or the same in any language ("mon wrapped App Store", "mon année", "une carte à partager", "Bild zum Teilen", "tarjeta para compartir").
 license: MIT
 compatibility: Needs the app-store-audit skill installed next to this one (same parent folder) and its setup done. Python 3.9+ standard library. The MP4 and PNG files are saved by Chrome, Chromium, Edge or Brave (headless); without one, the HTML pages play the animation and save them in Chrome, Edge or Safari, and macOS Quick Look renders a static card.
 allowed-tools:
@@ -10,11 +10,13 @@ allowed-tools:
 
 # App Store Wrapped
 
-A story the developer taps through in their browser, one idea per scene: the app's icon opens it, then the
-year's takeoff, the biggest day, the app that sends the most users, the world, the rating and a review, time on
-day one, the app's personality, and a share slide (the poster to save or share, in a colour to pick). Colour fields come from the icon; numbers count up; original music is
-made in the page. The same page saves the MP4 (with the music) and the PNG to post. Built on the user's machine
-from their own App Store Connect data; nothing is uploaded.
+A story the developer taps through in their browser, one idea per scene: the app's icon dealt onto a hand of
+cards (its App Store screenshots, when `fetch` saved them), then the year's takeoff, the biggest day, the app that
+sends the most users, the world, the rating and a review, time on day one, the search rank, the app's
+personality, and the year as a home screen; then a share slide (that card to save or share, in a colour to pick).
+Flat colour fields come from the icon, giant type, stickers; music is made in the page and every reveal lands
+on its beat. Buttons, keys, taps and hold-to-pause drive it. The same page saves the MP4 (with the music) and
+the PNG to post. Built on the user's machine from their own App Store Connect data; nothing is uploaded.
 
 Answer in the user's language.
 
@@ -35,7 +37,8 @@ the sandbox. Ask for it once, then run them.
 3. `fetch` (no configuration yet: do the app-store-audit skill's setup first, its step 1). For a year or
    "since launch" card, add `--only sales,ranks --sales-days 365` the first time:
    Sales reports go back 365 days but the default config keeps 90, and `ranks` saves the app's public release
-   date (so the card can say "since launch" instead of "data since <date>") and its App Store icon.
+   date (so the card can say "since launch" instead of "data since <date>"), its App Store icon and its first
+   three screenshots (public images from the same lookup; without them the story deals colour cards).
 4. `wrapped` with the period options, plus `--story --open` (the story, opened in the browser to tap through),
    and as needed `--lang fr` (default English), `--absolute` or `--percent-only`, `--accent "#RRGGBB"` (replaces
    the first icon colour), `--icon <png>` (another icon), `--no-video` (PNG only, faster), `--out <folder>`.
@@ -62,11 +65,13 @@ the sandbox. Ask for it once, then run them.
   shows the shape, not the volume.
 - Story scenes, each left out without data or when the number is not worth sharing (the audit shows the rest):
   open; takeoff (year and all-time: the best month holds 40 % or more, the months before it under 20 %), else the
-  best month; biggest day (3 average days or more); headline (an AI as top referrer, else growth or search);
-  world (top three countries, the count from 10 countries); rating (4.0 or more from 5 ratings, in the `ranks`
-  snapshot) and a short five-star review title; day one (median minutes, `min_sample` devices); personality
-  (rocket, AI's pick, globetrotter, magnet, showcase, word of mouth, local hero, search star, steady; else the
-  newcomer for an app launched in the period); finale (poster, "Make yours", repo link).
-  The search rank joins the world scene. The count of countries is the only count shown; it is not a volume.
+  best month (every month as a band); biggest day (3 average days or more); headline (an AI as top referrer, else
+  growth or search); world (top three countries and everyone else, the count from 10 countries); rating (4.0 or
+  more from 5 ratings, in the `ranks` snapshot) and a short five-star review title; day one (median minutes,
+  `min_sample` devices); search rank (best top-200 position in the `ranks` snapshot); personality (rocket, AI's
+  pick, globetrotter, magnet, showcase, word of mouth, local hero, search star, steady; else the newcomer for an
+  app launched in the period); finale (the card: icon, personality, the numbers as app icons and widgets, "Make
+  yours" and the repo link). Within 50 s the least interesting go first. The count of countries is the only
+  count shown; it is not a volume.
 - Percentages only by default. Before suggesting the user posts it, check nothing on it reveals a count
   they did not want to share, and that they are happy to show the review it quotes.
