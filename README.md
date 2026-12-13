@@ -16,6 +16,16 @@ music, and the video to post, built from your own App Store Connect data, in per
 
 ## Install
 
+The fastest: paste this into Claude Code or Codex.
+
+```
+https://github.com/nicovlr/app-store-skills
+
+Install these skills, then set up the App Store audit.
+```
+
+Or in Claude Code:
+
 ```
 /plugin install app-store-skills --marketplace nicovlr/app-store-skills
 ```

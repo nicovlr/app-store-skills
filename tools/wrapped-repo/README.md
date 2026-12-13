@@ -15,6 +15,14 @@ the MP4.</sub></p>
 
 ## Install
 
+The fastest: paste this into Claude Code or Codex.
+
+```
+https://github.com/nicovlr/app-store-wrapped
+
+Install this skill, then make my App Store Wrapped 2026.
+```
+
 **Claude Code**
 
 ```
