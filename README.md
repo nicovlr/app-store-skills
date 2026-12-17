@@ -211,6 +211,28 @@ python3 -I $S launch check thread.txt        # X length, the way X counts
   added up honestly).
 - Keyword ranks come from the public search API and differ from what a given iPhone shows.
 
+## Questions
+
+**Which AI sends users to my iOS app?** App Store Connect's Detailed reports name the app behind "App referrer"
+downloads, ChatGPT included (`com.openai.chat`). Ask *"which AI sends me users?"*: the `ai-referrals` skill reads
+those reports and tells you how much of that traffic the names cover.
+
+**How do I get my app's day-7 retention without a paid analytics SDK?** From App Store Connect's own Analytics
+Reports, with your API key: `app-store-audit` gives next-day, day-7 and day-14 return and deletions, per source.
+They only cover devices that share analytics with developers, and the report prints that coverage.
+
+**Is my data or my API key uploaded?** No. Everything runs on your Mac and only talks to Apple. Python never reads
+the `.p8` key: only its path goes to `openssl`.
+
+**Does it change anything in App Store Connect?** Only two calls write: the one-time analytics request and a review
+reply. Both need `--yes`, and the skills ask you first.
+
+**Is it free?** Yes: MIT, no paid API, no account, no dependency beyond Python 3.9+ and `openssl`.
+
+**Does it work with Codex, Cursor or Gemini CLI?** Every skill is a standard [Agent Skill](https://agentskills.io/specification)
+and they all read the same folders. The pack is built and tested with Claude Code; the other agents have not been
+run end to end yet.
+
 ## Where this fits
 
 The most-starred Apple-platform skills teach agents SwiftUI, Swift concurrency or Xcode. The largest ASO pack,
